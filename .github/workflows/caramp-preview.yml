@@ -1,0 +1,57 @@
+name: CarAmp Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [caramp-source.patch]
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    if: github.repository == 'rokx/CarAmp'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Import the initial Finamp-based source
+        if: hashFiles('caramp-source.patch') != ''
+        run: |
+          echo '7e6ef643e3ecbc2eb8e3150153782da6a92ebab7cd997f0541e36c0b4ca7f11a  caramp-source.patch' | sha256sum -c -
+          base=51690fb38a2a1bdca847e52d4c7e564aa45f0ca9
+          git fetch --no-tags https://github.com/jmshrv/finamp.git "$base"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge -s ours --no-commit --allow-unrelated-histories "$base"
+          git restore --source="$base" --staged --worktree -- . ':!.github/workflows' ':!caramp-source.patch'
+          git apply --index --binary caramp-source.patch
+          git rm caramp-source.patch
+          git commit -m 'Import CarAmp for Android head units based on Finamp 1.1.0'
+          git push origin HEAD:main
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+      - name: Build universal debug APK
+        run: |
+          rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android i686-linux-android
+          flutter pub get
+          flutter build apk --debug --no-pub
+          cp build/app/outputs/flutter-apk/app-debug.apk CarAmp-preview-1.apk
+          sha256sum CarAmp-preview-1.apk > CarAmp-preview-1.apk.sha256
+      - name: Publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create caramp-preview-1 CarAmp-preview-1.apk CarAmp-preview-1.apk.sha256 \
+            --target "$(git rev-parse HEAD)" --prerelease --latest=false \
+            --title 'CarAmp preview 1 for Android head units' \
+            --notes 'First debug APK for in-car testing on the Roco K706. Install while parked. See the README for offline playback, resume and WireGuard settings.'
