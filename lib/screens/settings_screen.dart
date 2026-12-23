@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:finamp/screens/car_settings_screen.dart';
 import 'package:finamp/services/car_settings.dart';
+import 'package:finamp/components/SettingsScreen/car_update_tile.dart';
 import 'package:finamp/components/SettingsScreen/logout_list_tile.dart';
 import 'package:finamp/components/finamp_app_bar_back_button.dart';
 import 'package:finamp/components/finamp_icon.dart';
@@ -11,11 +12,13 @@ import 'package:finamp/menus/quick_connect_authorization_menu.dart';
 import 'package:finamp/menus/server_sharing_menu.dart';
 import 'package:finamp/screens/accessibility_settings_screen.dart';
 import 'package:finamp/screens/audio_service_settings_screen.dart';
+import 'package:finamp/screens/downloads_screen.dart';
 import 'package:finamp/screens/downloads_settings_screen.dart';
 import 'package:finamp/screens/home_screen_settings_screen.dart';
 import 'package:finamp/screens/interaction_settings_screen.dart';
 import 'package:finamp/screens/language_selection_screen.dart';
 import 'package:finamp/screens/layout_settings_screen.dart';
+import 'package:finamp/screens/music_screen.dart';
 import 'package:finamp/screens/network_settings_screen.dart';
 import 'package:finamp/screens/playback_reporting_settings_screen.dart';
 import 'package:finamp/screens/quick_settings_screen.dart';
@@ -54,17 +57,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: Text(AppLocalizations.of(context)!.settings),
         leading: FinampAppBarBackButton(),
         actions: [
-          FinampSettingsHelper.makeSettingsResetButtonWithDialog(
-            context,
-            () {
-              FinampSettingsHelper.resetAllSettings();
-              if (Platform.isAndroid) {
-                carSettings.setCheckpoints(true);
-                carSettings.configure(enabled: false, address: '');
-              }
-            },
-            isGlobal: true,
-          ),
+          FinampSettingsHelper.makeSettingsResetButtonWithDialog(context, () {
+            FinampSettingsHelper.resetAllSettings();
+            if (Platform.isAndroid) {
+              carSettings.setCheckpoints(true);
+              carSettings.configure(enabled: false, address: '');
+            }
+          }, isGlobal: true),
           Semantics.fromProperties(
             properties: SemanticsProperties(label: AppLocalizations.of(context)!.about, button: true),
             excludeSemantics: true,
@@ -153,6 +152,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               title: const Text('CarAmp • Playback & WireGuard'),
               onTap: () => CarSettingsScreen.open(context),
             ),
+          if (Platform.isAndroid) ...[
+            const CarUpdateTile(),
+            ListTile(
+              leading: const Icon(Icons.download_done_rounded),
+              title: Text(AppLocalizations.of(context)!.downloads),
+              subtitle: const Text('Review and sync saved music'),
+              onTap: () => Navigator.pushNamed(context, DownloadsScreen.routeName),
+            ),
+            ListTile(
+              leading: const Icon(Icons.library_music),
+              title: const Text('Full library'),
+              subtitle: const Text('Search and choose music to download while parked'),
+              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const MusicScreen())),
+            ),
+          ],
           ListTile(
             leading: const Icon(TablerIcons.sparkles),
             title: Text(AppLocalizations.of(context)!.quickSettingsScreen),
@@ -172,7 +186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           ListTile(
             leading: const Icon(Icons.download),
-            title: Text(AppLocalizations.of(context)!.downloadSettings),
+            title: Text(Platform.isAndroid ? 'Download settings' : AppLocalizations.of(context)!.downloadSettings),
             onTap: () => Navigator.of(context).pushNamed(DownloadsSettingsScreen.routeName),
           ),
           ListTile(

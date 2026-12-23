@@ -1,5 +1,4 @@
 import 'package:finamp/services/car_settings.dart';
-import 'package:finamp/components/DownloadsScreen/sync_downloads_button.dart';
 import 'package:finamp/components/MusicScreen/offline_mode_switch_list_tile.dart';
 import 'package:finamp/components/album_image.dart';
 import 'package:finamp/components/car_controls.dart';
@@ -19,9 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:audio_service/audio_service.dart';
 
-import 'car_settings_screen.dart';
-import 'downloads_screen.dart';
-import 'music_screen.dart';
+import 'car_library_screen.dart';
 
 class CarDashboard extends ConsumerStatefulWidget {
   const CarDashboard({super.key});
@@ -37,7 +34,18 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
     if (starting) return;
     setState(() => starting = true);
     try {
-      await GetIt.I<AudioServiceHelper>().shuffleAll(onlyShowFavorites: favorites);
+      await GetIt.I<AudioServiceHelper>().shuffleAll(
+        onlyShowFavorites: favorites,
+        onStarted: (items) {
+          final albums = items.map((item) => item.albumId).nonNulls.toSet();
+          final count = items.length;
+          final label = count == 1 ? '1 track' : '$count tracks';
+          final albumCount = albums.length == 1 ? '1 album' : '${albums.length} albums';
+          GlobalSnackbar.message(
+            (_) => items.any((item) => item.albumId == null) ? 'Shuffling $label' : 'Shuffling $label from $albumCount',
+          );
+        },
+      );
     } catch (error) {
       GlobalSnackbar.error(error);
     } finally {
@@ -48,7 +56,6 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
   @override
   Widget build(BuildContext context) {
     final audio = GetIt.I<MusicPlayerBackgroundTask>();
-    final syncing = ref.watch(downloadSyncRunningProvider);
     final offline = ref.watch(finampSettingsProvider.isOffline);
     final track = ref.watch(currentTrackProvider).valueOrNull?.item;
     ref.listen(currentTrackMetadataProvider, (_, _) {});
@@ -56,29 +63,33 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
       mediaStateProvider.select((state) => state.playbackState.playing && state.fadeDirection != FadeDirection.fadeOut),
     );
 
-    return CarControls(
-      waitingFor: switch (ref.watch(tunnelStatusProvider)) {
-        TunnelStatus.waitingForVpn => 'Waiting for VPN',
-        TunnelStatus.waitingForServer => 'Waiting for Jellyfin',
-        _ => null,
+    final waitingFor = switch (ref.watch(tunnelStatusProvider)) {
+      TunnelStatus.waitingForVpn => 'Waiting for VPN',
+      TunnelStatus.waitingForServer => 'Waiting for Jellyfin',
+      _ => null,
+    };
+    return ListenableBuilder(
+      listenable: carSettings,
+      builder: (context, _) {
+        final selected = carSettings.waiting ? carSettings.manuallyOffline : offline;
+        return CarControls(
+          waitingFor: waitingFor,
+          title: track?.title,
+          subtitle: track == null
+              ? GetIt.I<FinampUserHelper>().currentUser?.currentView?.name ?? 'Jellyfin'
+              : processArtist(track.artist, context),
+          artwork: AlbumImage(imageListenable: currentAlbumImageProvider, borderRadius: BorderRadius.circular(20)),
+          progress: _Progress(duration: track?.duration),
+          playing: playing,
+          offline: selected,
+          onLibrary: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CarLibraryScreen())),
+          onOffline: () => setManualOfflineMode(!selected),
+          onShuffle: starting ? null : shuffle,
+          onPrevious: audio.skipToPrevious,
+          onToggle: audio.togglePlayback,
+          onNext: audio.skipToNext,
+        );
       },
-      title: track?.title,
-      subtitle: track == null
-          ? GetIt.I<FinampUserHelper>().currentUser?.currentView?.name ?? 'Jellyfin'
-          : processArtist(track.artist, context),
-      artwork: AlbumImage(imageListenable: currentAlbumImageProvider, borderRadius: BorderRadius.circular(20)),
-      progress: _Progress(duration: track?.duration),
-      playing: playing,
-      offline: offline,
-      syncing: syncing,
-      onLibrary: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const MusicScreen())),
-      onDownloads: () => Navigator.pushNamed(context, DownloadsScreen.routeName),
-      onSync: () => syncDownloads(ref),
-      onOffline: () => carSettings.waiting ? CarSettingsScreen.open(context) : setManualOfflineMode(!offline),
-      onShuffle: starting ? null : shuffle,
-      onPrevious: audio.skipToPrevious,
-      onToggle: audio.togglePlayback,
-      onNext: audio.skipToNext,
     );
   }
 }

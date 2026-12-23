@@ -7,7 +7,7 @@ void main() {
   final calls = <String>[];
   setUp(calls.clear);
 
-  Widget dashboard({bool empty = false, bool offline = false, bool syncing = false, bool playing = true}) {
+  Widget dashboard({bool empty = false, bool offline = false, bool playing = true}) {
     return MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: CarControls(
@@ -17,10 +17,7 @@ void main() {
         progress: const LinearProgressIndicator(value: .4),
         playing: playing,
         offline: offline,
-        syncing: syncing,
         onLibrary: () => calls.add('library'),
-        onDownloads: () => calls.add('downloads'),
-        onSync: () => calls.add('sync'),
         onOffline: () => calls.add('offline'),
         onShuffle: (favorites) => calls.add(favorites ? 'favorites' : 'all'),
         onPrevious: () => calls.add('previous'),
@@ -30,7 +27,13 @@ void main() {
     );
   }
 
-  for (final size in [const Size(480, 240), const Size(800, 480), const Size(1024, 600), const Size(360, 720)]) {
+  for (final size in [
+    const Size(1280, 720),
+    const Size(480, 240),
+    const Size(800, 480),
+    const Size(1024, 600),
+    const Size(360, 720),
+  ]) {
     testWidgets('Controls fit $size with large touch targets', (tester) async {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -53,24 +56,22 @@ void main() {
       Icons.skip_next_rounded,
       Icons.library_music_rounded,
       Icons.shuffle_rounded,
-      Icons.download_done_rounded,
       Icons.cloud_outlined,
-      Icons.sync_rounded,
     ]) {
       await tester.tap(find.byIcon(icon));
     }
-    expect(calls, ['previous', 'toggle', 'next', 'library', 'all', 'downloads', 'offline', 'sync']);
+    expect(calls, ['previous', 'toggle', 'next', 'library', 'all', 'offline']);
     await tester.pumpWidget(dashboard(playing: false));
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
   });
 
-  testWidgets('Offline and running sync block new sync requests', (tester) async {
+  testWidgets('Offline stays toggleable and management actions are absent', (tester) async {
     await tester.pumpWidget(dashboard(offline: true, empty: true));
-    await tester.tap(find.byIcon(Icons.sync_rounded));
     await tester.tap(find.byIcon(Icons.favorite_rounded));
     await tester.tap(find.byIcon(Icons.shuffle_rounded));
-    await tester.pumpWidget(dashboard(syncing: true));
-    await tester.tap(find.byIcon(Icons.sync_rounded));
-    expect(calls, ['favorites', 'all']);
+    expect(find.byIcon(Icons.sync_rounded), findsNothing);
+    expect(find.byIcon(Icons.download_done_rounded), findsNothing);
+    await tester.tap(find.byIcon(Icons.cloud_off_rounded));
+    expect(calls, ['favorites', 'all', 'offline']);
   });
 }

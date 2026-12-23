@@ -60,7 +60,7 @@ class FinampMusicScreenHeader extends ConsumerWidget implements PreferredSizeWid
   final finampUserHelper = GetIt.instance<FinampUserHelper>();
   final jellyfinApiHelper = GetIt.instance<JellyfinApiHelper>();
 
-  double get _upperToolbarHeight => kToolbarHeight - 12;
+  double get _upperToolbarHeight => Platform.isAndroid ? 72 : kToolbarHeight - 12;
 
   bool get backButtonInsteadOfTabs => singleTabConfig != null;
 
@@ -68,7 +68,11 @@ class FinampMusicScreenHeader extends ConsumerWidget implements PreferredSizeWid
   Size get preferredSize => Size.fromHeight(
     _upperToolbarHeight +
         ((Platform.isLinux || Platform.isWindows || Platform.isMacOS) ? 12.0 : 0) +
-        (backButtonInsteadOfTabs ? 0 : 42) +
+        (backButtonInsteadOfTabs
+            ? 0
+            : Platform.isAndroid
+            ? 58
+            : 42) +
         // We cannot make this reactive ourselves because it is the surrounding scaffold that needs to rebuild, not
         // the appbar.  So the music screen must watch this setting itself to keep the sizing correct.
         (FinampSettingsHelper.finampSettings.showQuickActionsBanner ? (isDesktop ? 44.0 : 50.0) : 0),
@@ -113,6 +117,7 @@ class FinampMusicScreenHeader extends ConsumerWidget implements PreferredSizeWid
       spacing: 5.0,
       children: [
         SafeArea(
+          bottom: false,
           child: Padding(
             padding: EdgeInsets.only(
               left: 14.0,
@@ -125,10 +130,11 @@ class FinampMusicScreenHeader extends ConsumerWidget implements PreferredSizeWid
               mainAxisSize: MainAxisSize.max,
               children: [
                 if (Platform.isAndroid && !backButtonInsteadOfTabs && Navigator.canPop(context))
-                  IconButton(
-                    tooltip: 'CarAmp',
-                    icon: const Icon(Icons.directions_car_rounded),
-                    onPressed: () => Navigator.maybePop(context),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(126, 64)),
+                    label: const Text('Drive', style: TextStyle(fontSize: 20)),
+                    icon: const Icon(Icons.directions_car_rounded, size: 32),
+                    onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
                   ),
                 if (backButtonInsteadOfTabs)
                   SizedBox(width: _upperToolbarHeight + 6, height: _upperToolbarHeight, child: FinampAppBarBackButton())

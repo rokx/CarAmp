@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 
-// Both the dashboard and the download manager can initiate the same sync.
+// Keep sync state across navigation away from the download manager.
 final downloadSyncRunningProvider = StateProvider<bool>((ref) => false);
 
 Future<void> syncDownloads(WidgetRef ref) async {

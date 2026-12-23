@@ -77,9 +77,11 @@ android {
             if (signingConfigs.hasProperty('debug')) {
                 signingConfig signingConfigs.debug
             }
-            applicationIdSuffix '.debug'
+            // Local builds can coexist with a preview signed by GitHub Actions.
+            def localPreview = project.hasProperty('carampLocalPreview')
+            applicationIdSuffix localPreview ? '.localpreview' : '.debug'
             // minifyEnabled true // avoid dexing issues
-            resValue "string", "app_name", "CarAmp Debug"
+            resValue "string", "app_name", (localPreview ? "CarAmp Local" : "CarAmp Debug")
         }
     }
     namespace 'com.unicornsonlsd.finamp'

@@ -43,6 +43,12 @@ class CarSettings extends ChangeNotifier {
   bool get checkpoints => _box?.get('checkpoints', defaultValue: true) == true;
   String get address => _box?.get('address') as String? ?? '';
   bool get enabled => _box?.get('enabled') == true;
+  void setOfflineWhileWaiting(bool value) {
+    if (!waiting) return;
+    unawaited(_box!.put('offlineBeforeWait', value));
+    notifyListeners();
+  }
+
   bool get manuallyOffline => _box?.get('offlineBeforeWait') == true;
 
   // Run before download workers, network automation and saved queue loading.

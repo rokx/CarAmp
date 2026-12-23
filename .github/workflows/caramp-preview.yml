@@ -1,9 +1,6 @@
 name: CarAmp Android preview
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [caramp-source.patch]
 
 permissions:
   contents: write
@@ -11,27 +8,11 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    if: github.repository == 'rokx/CarAmp'
+    if: github.repository == 'rokx/CarAmp' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-
-      - name: Import the initial Finamp-based source
-        if: hashFiles('caramp-source.patch') != ''
-        run: |
-          echo '7e6ef643e3ecbc2eb8e3150153782da6a92ebab7cd997f0541e36c0b4ca7f11a  caramp-source.patch' | sha256sum -c -
-          base=51690fb38a2a1bdca847e52d4c7e564aa45f0ca9
-          git fetch --no-tags https://github.com/jmshrv/finamp.git "$base"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git merge -s ours --no-commit --allow-unrelated-histories "$base"
-          git restore --source="$base" --staged --worktree -- . ':!.github/workflows' ':!caramp-source.patch'
-          git apply --index --binary caramp-source.patch
-          git rm caramp-source.patch
-          git commit -m 'Import CarAmp for Android head units based on Finamp 1.1.0'
-          git push origin HEAD:main
-
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -40,18 +21,41 @@ jobs:
         with:
           flutter-version: '3.47.9'
           channel: stable
-      - name: Build universal debug APK
+      - name: Build universal preview
+        env:
+          ORG_GRADLE_PROJECT_carampLocalPreview: 'true'
         run: |
           rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android i686-linux-android
           flutter pub get
           flutter build apk --debug --no-pub
-          cp build/app/outputs/flutter-apk/app-debug.apk CarAmp-preview-1.apk
-          sha256sum CarAmp-preview-1.apk > CarAmp-preview-1.apk.sha256
+      - name: Sign with the persistent preview key
+        env:
+          KEYSTORE: ${{ secrets.CARAMP_PREVIEW_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.CARAMP_PREVIEW_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CARAMP_PREVIEW_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CARAMP_PREVIEW_KEY_PASSWORD }}
+        run: |
+          set -eu
+          : "${KEYSTORE:?Configure preview signing secrets before publishing}"
+          umask 077
+          key="$RUNNER_TEMP/preview.keystore"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          input=build/app/outputs/flutter-apk/app-debug.apk
+          code=$("$tools/aapt" dump badging "$input" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")
+          [[ "$code" =~ ^[0-9]+$ ]]
+          apk="CarAmp-build-$code.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" "$input"
+          "$tools/apksigner" verify "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          echo "BUILD=$code" >> "$GITHUB_ENV"
       - name: Publish preview
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create caramp-preview-1 CarAmp-preview-1.apk CarAmp-preview-1.apk.sha256 \
-            --target "$(git rev-parse HEAD)" --prerelease --latest=false \
-            --title 'CarAmp preview 1 for Android head units' \
-            --notes 'First debug APK for in-car testing on the Roco K706. Install while parked. See the README for offline playback, resume and WireGuard settings.'
+          apk="CarAmp-build-$BUILD.apk"
+          gh release create "caramp-build-$BUILD" "$apk" "$apk.sha256" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "CarAmp preview • Build $BUILD" --generate-notes

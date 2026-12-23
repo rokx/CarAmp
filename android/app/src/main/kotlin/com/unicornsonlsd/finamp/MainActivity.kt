@@ -53,6 +53,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerCarUpdater(flutterEngine)
         // Inspect only the VPN that applies to this app, not other users' networks.
         val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.caramp/network")

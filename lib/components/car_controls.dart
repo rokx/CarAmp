@@ -6,6 +6,11 @@ import 'package:flutter/material.dart';
 const _mint = Color(0xff66eac6);
 const _panel = Color(0xff202d39);
 
+ThemeData carTheme() => ThemeData(
+  colorScheme: const ColorScheme.dark(primary: _mint, onPrimary: Color(0xff062920)),
+  scaffoldBackgroundColor: const Color(0xff0c131c),
+);
+
 /// Fixed positions for common controls. Only the artwork and secondary
 /// information yield space on short or narrow head units.
 class CarControls extends StatelessWidget {
@@ -18,10 +23,7 @@ class CarControls extends StatelessWidget {
     required this.playing,
     required this.offline,
     this.waitingFor,
-    required this.syncing,
     required this.onLibrary,
-    required this.onDownloads,
-    required this.onSync,
     required this.onOffline,
     required this.onShuffle,
     required this.onPrevious,
@@ -32,18 +34,15 @@ class CarControls extends StatelessWidget {
   final String? title, waitingFor;
   final String subtitle;
   final Widget artwork, progress;
-  final bool playing, offline, syncing;
-  final VoidCallback onLibrary, onDownloads, onSync, onOffline, onPrevious, onToggle, onNext;
+  final bool playing, offline;
+  final VoidCallback onLibrary, onOffline, onPrevious, onToggle, onNext;
   final ValueChanged<bool>? onShuffle;
 
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
     return Theme(
-      data: ThemeData(
-        colorScheme: const ColorScheme.dark(primary: _mint, onPrimary: Color(0xff062920)),
-        scaffoldBackgroundColor: const Color(0xff0c131c),
-      ),
+      data: carTheme(),
       child: Scaffold(
         body: SafeArea(
           minimum: const EdgeInsets.all(12),
@@ -85,6 +84,11 @@ class CarControls extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: const Color(0xffb7cad9), fontSize: compact ? 21 : 26 * scale),
                               ),
+                              if (waitingFor != null)
+                                Text(
+                                  waitingFor!,
+                                  style: TextStyle(color: _mint, fontSize: 18 * scale),
+                                ),
                               if (!empty && height >= 270)
                                 Padding(
                                   padding: EdgeInsets.only(top: compact ? 8 : 18 * scale),
@@ -190,24 +194,13 @@ class CarControls extends StatelessWidget {
                             Icons.shuffle_rounded,
                             onShuffle == null ? null : () => onShuffle!(false),
                           ),
-                        _key(scale, strings.downloads, Icons.download_done_rounded, onDownloads),
                         _key(
                           scale,
-                          waitingFor ?? strings.offlineMode,
-                          waitingFor != null
-                              ? Icons.vpn_key_rounded
-                              : offline
-                              ? Icons.cloud_off_rounded
-                              : Icons.cloud_outlined,
+                          strings.offlineMode,
+                          offline ? Icons.cloud_off_rounded : Icons.cloud_outlined,
                           onOffline,
                           primary: offline,
                           toggled: offline,
-                        ),
-                        _key(
-                          scale,
-                          syncing ? strings.syncingDownloadSize : 'Sync',
-                          Icons.sync_rounded,
-                          offline || syncing ? null : onSync,
                         ),
                       ],
                     ),

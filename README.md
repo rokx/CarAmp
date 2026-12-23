@@ -2,8 +2,6 @@
 
 An experimental Android head-unit fork of [Finamp](https://github.com/jmshrv/finamp/tree/51690fb38a2a1bdca847e52d4c7e564aa45f0ca9) 1.1.0, under the [Mozilla Public License 2.0](LICENSE). CarAmp runs directly on an Android display. Projected Android Auto and CarPlay interfaces remain under their existing platform controls.
 
-![CarAmp dashboard with shuffle, favorites and offline controls](images/caramp-dashboard.png)
-
 ## Target head unit
 
 The reference display is a Roco K706 reporting Android 10 at 1280×720. The dashboard sizes controls from the space Android gives the app after system bars and density scaling. The APK includes both 32-bit and 64-bit ARM support. Device compatibility is pending a check on the head unit.
@@ -11,16 +9,18 @@ The reference display is a Roco K706 reporting Android 10 at 1280×720. The dash
 ## First drive setup
 
 1. While parked, sign in to your Jellyfin server and select a music library. CarAmp keeps its own sign-in and storage separate from Finamp.
-2. Open **Library**, choose an album or playlist and tap its download button. Check **Downloads** for progress and failures. Wait for transfers to finish before disconnecting. Only music selected for download is retained for offline use.
-3. Return with Back or the car icon in the library header. Tap **Offline Mode** so it lights up, then **Shuffle all** to play local tracks in the selected library. The empty player also offers a favorites mix. A queue of streaming tracks may need reloading when switching offline.
-4. To refresh saved collections, turn offline mode off while connected and tap **Sync**. Jellyfin is the source of truth. Finamp checks the existing download selections, reconciles changed collections and queues missing files. The sync message can appear before file transfers finish. This does not mirror every track or upload local files.
-5. For automatic updates, open **Library**, tap the Finamp menu icon, then **Settings → Downloads → Automatically Sync Downloads at Startup**. This defaults to off in debug builds. Manual offline switching pauses Finamp's automatic network switching.
+2. Open **Library → Settings → Full library**, choose an album or playlist and tap its download button. Check **Library → Settings → Downloads** for progress and failures. Wait for transfers to finish before disconnecting. Only music selected for download is retained for offline use.
+3. Tap **Drive** to return directly to the player. Tap **Offline Mode** so it lights up, then **Shuffle all** to play local tracks in the selected library. The empty player also offers a favorites mix. A queue of streaming tracks may need reloading when switching offline.
+4. To refresh saved collections, turn offline mode off while connected and tap the sync icon under **Library → Settings → Downloads**. Jellyfin is the source of truth. Finamp checks the existing download selections, reconciles changed collections and queues missing files. The sync message can appear before file transfers finish. This does not mirror every track or upload local files.
+5. For automatic updates, open **Library → Settings → Download Settings → Automatically Sync Downloads at Startup**. This defaults to off in debug builds. Manual offline switching pauses Finamp's automatic network switching.
+
+**Shuffle all** samples up to 250 tracks by default from the selected library. Adjust the limit under **Library → Settings → Audio Service → Shuffle All Track Count**. Offline mode limits the selection to saved tracks. Tracks from the same album can play consecutively. **Shuffle album**, **Shuffle artist** and **Shuffle playlist** are limited to the collection you opened.
 
 The dashboard keeps progress read-only and uses large previous, play/pause and next buttons. Setup, search, download management and detailed player views retain Finamp's interface. Use these while parked. No vehicle speed integration or driver distraction certification is included.
 
 ## Resume playback and wait for WireGuard
 
-While parked, open **Library → Finamp menu → Settings → CarAmp • Playback & WireGuard**.
+While parked, open **Library → Settings → CarAmp • Playback & WireGuard**.
 
 - **Save playback every 10 seconds** is on by default. CarAmp updates Finamp’s local queue snapshot with the song ID and playback position, including on pause and when Android reports the app going into the background. Disabling it restores Finamp’s usual save interval. Sudden power loss can lose progress since the last completed write.
 - **Auto-Restore Last Queue** loads the saved track and position on launch. **Play automatically after restore** is off by default. Enable it to start playing after a complete restore. Launching the default music player from the head unit no longer starts a random mix. Explicit playback links still take priority.
@@ -32,9 +32,21 @@ The check uses Android’s active VPN interface address. A different VPN using t
 
 To check on a head unit, play a song for at least 25 seconds, force-stop CarAmp, and reopen it. Check the song and position. Repeat with a streamed track while the VPN is down, then reconnect and check restoration. Also test a downloaded song without a network.
 
+## Update CarAmp Local
+
+While parked and online, tap **Library → Settings → Check for updates**. This checks public releases and prereleases of [rokx/CarAmp](https://github.com/rokx/CarAmp/releases). Choose Download update to fetch a newer build. If Android asks for permission, allow installs from CarAmp and return to **Install downloaded update**. Approve the system installer. Checks run only on request.
+
+The first updater build is 205. Install it manually over CarAmp Local. The original Preview 1 has a different application ID and signing key and can remain installed separately.
+
+### Publishing an update
+
+1. Increase the Android build number after the plus sign in `pubspec.yaml` for each publication. Use the same CarAmp Local package and signer for every build. Keep the signing key private and backed up.
+2. Build the local preview as described below. Publish the signed universal APK as `CarAmp-build-<number>.apk` in a GitHub release or prerelease, for example `CarAmp-build-206.apk`. The update check selects the highest numbered matching APK among the 100 most recent releases. It verifies the SHA-256 digest supplied by GitHub, app ID, signing certificate and embedded Android build number.
+3. Alternatively, the manual **CarAmp Android preview** workflow signs and publishes the APK using repository secrets `CARAMP_PREVIEW_KEYSTORE_BASE64`, `CARAMP_PREVIEW_STORE_PASSWORD`, `CARAMP_PREVIEW_ALIAS` and `CARAMP_PREVIEW_KEY_PASSWORD`. These must match the installed preview signer. Do not commit keys or passwords. Without these secrets use a locally signed upload.
+
 ## Build and check
 
-Use the Flutter SDK pinned in `.fvmrc`, Android SDK 36, NDK 28.2.13676358 and Rust via rustup on PATH. The debug app ID is `dev.caramp.player.debug`.
+Use the Flutter SDK pinned in `.fvmrc`, Android SDK 36, NDK 28.2.13676358 and Rust via rustup on PATH. The debug app ID is `dev.caramp.player.debug`. To install alongside a differently signed GitHub preview, build with `ORG_GRADLE_PROJECT_carampLocalPreview=true flutter build apk --debug`. This produces **CarAmp Local** with app ID `dev.caramp.player.localpreview` and separate settings and downloads.
 
 ```sh
 flutter pub get

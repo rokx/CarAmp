@@ -25,7 +25,12 @@ class AudioServiceHelper {
   final audioServiceHelperLogger = Logger("AudioServiceHelper");
 
   /// Shuffles every track in the user's current view.
-  Future<void> shuffleAll({required bool onlyShowFavorites, BaseItemDto? genreFilter, int? itemCount}) async {
+  Future<void> shuffleAll({
+    required bool onlyShowFavorites,
+    BaseItemDto? genreFilter,
+    int? itemCount,
+    void Function(List<BaseItemDto>)? onStarted,
+  }) async {
     List<jellyfin_models.BaseItemDto>? items = (await getShuffleAllTracks(
       onlyShowFavorites: onlyShowFavorites,
       library: _finampUserHelper.currentUser!.currentView!,
@@ -54,6 +59,7 @@ class AudioServiceHelper {
           );
 
     await _queueService.startPlayback(items: items, source: source, order: FinampPlaybackOrder.shuffled);
+    onStarted?.call(items);
   }
 
   Future<(List<BaseItemDto>, int)?> getShuffleAllTracks({

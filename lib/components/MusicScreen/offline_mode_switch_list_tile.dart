@@ -61,13 +61,16 @@ class OfflineModeSwitchListTile extends ConsumerWidget {
 }
 
 void setManualOfflineMode(bool value) {
-  if (carSettings.waiting) return;
   AutoOfflineOption automationStatus = FinampSettingsHelper.finampSettings.autoOffline;
 
   if (automationStatus != AutoOfflineOption.disabled) {
     // Pause Automation
     FinampSetters.setAutoOfflineListenerActive(false);
   }
-  FinampSetters.setIsOffline(value);
+  if (carSettings.waiting) {
+    carSettings.setOfflineWhileWaiting(value);
+  } else {
+    FinampSetters.setIsOffline(value);
+  }
   GetIt.instance<MusicPlayerBackgroundTask>().refreshPlaybackStateAndMediaNotification();
 }
