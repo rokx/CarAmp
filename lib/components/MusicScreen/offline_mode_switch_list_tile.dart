@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:finamp/screens/car_settings_screen.dart';
 import 'package:finamp/services/car_settings.dart';
 import 'package:finamp/components/toggleable_list_tile.dart';
@@ -64,8 +66,8 @@ void setManualOfflineMode(bool value) {
   AutoOfflineOption automationStatus = FinampSettingsHelper.finampSettings.autoOffline;
 
   if (automationStatus != AutoOfflineOption.disabled) {
-    // Pause Automation
-    FinampSetters.setAutoOfflineListenerActive(false);
+    // On the head unit, leaving manual offline mode resumes automatic recovery.
+    FinampSetters.setAutoOfflineListenerActive(Platform.isAndroid && !value);
   }
   if (carSettings.waiting) {
     carSettings.setOfflineWhileWaiting(value);

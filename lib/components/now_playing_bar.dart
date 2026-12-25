@@ -35,7 +35,10 @@ import 'PlayerScreen/player_split_screen_scaffold.dart';
 import 'album_image.dart';
 
 class NowPlayingBar extends ConsumerWidget {
-  const NowPlayingBar({super.key});
+  const NowPlayingBar({super.key, this.onDrive});
+
+  /// The driving library uses large controls and a shortcut back to the dashboard.
+  final VoidCallback? onDrive;
 
   static const horizontalPadding = 8.0;
   static const albumImageSize = 64.0;
@@ -518,6 +521,130 @@ class NowPlayingBar extends ConsumerWidget {
     );
   }
 
+  Widget _driveBar(WidgetRef ref, FinampQueueItem current) {
+    final context = ref.context;
+    final audio = GetIt.I<MusicPlayerBackgroundTask>();
+    final track = current.item;
+    final elapsed = getProgressForegroundColor(ref);
+    final remaining = getProgressBackgroundColor(ref);
+    final ink = AtContrast.getContrastiveTintedTextColor(
+      onBackground: Color.alphaBlend(elapsed.withValues(alpha: .5), remaining),
+    );
+    final showProgress = ref.watch(finampSettingsProvider.showProgressOnNowPlayingBar);
+    final height = (MediaQuery.sizeOf(context).height * .14).clamp(64.0, 96.0);
+    final width = MediaQuery.sizeOf(context).width;
+    final duration = track.duration?.inMilliseconds ?? 0;
+    Widget control(IconData icon, String label, VoidCallback tap) => SizedBox.square(
+      dimension: height,
+      child: IconButton(tooltip: label, color: ink, iconSize: height * .58, onPressed: tap, icon: Icon(icon)),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Material(
+        color: remaining,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: height,
+          child: Row(
+            children: [
+              if (width >= 420)
+                GestureDetector(
+                  onTap: onDrive,
+                  child: SizedBox.square(
+                    dimension: height,
+                    child: AlbumImage(imageListenable: currentAlbumImageProvider),
+                  ),
+                ),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (showProgress && duration > 0)
+                      StreamBuilder<Duration>(
+                        stream: AudioService.position,
+                        initialData: audio.playbackState.value.position,
+                        builder: (_, snapshot) {
+                          final fraction = ((snapshot.data?.inMilliseconds ?? 0) / duration).clamp(0.0, 1.0);
+                          return FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: fraction,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: elapsed,
+                                border: Border(top: BorderSide(color: ink, width: 4)),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: onDrive,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: ink,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: height * .29,
+                                        ),
+                                      ),
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        processArtist(track.artist, context),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: ink, fontSize: height * .23),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (width >= 540)
+                            control(
+                              Icons.skip_previous_rounded,
+                              context.l10n.skipToPreviousTrackButtonTooltip,
+                              audio.skipToPrevious,
+                            ),
+                          StreamBuilder<PlaybackState>(
+                            stream: audio.playbackState,
+                            initialData: audio.playbackState.value,
+                            builder: (_, state) => control(
+                              state.data?.playing == true ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                              context.l10n.togglePlaybackButtonTooltip,
+                              audio.togglePlayback,
+                            ),
+                          ),
+                          control(Icons.skip_next_rounded, context.l10n.skipToNextTrackButtonTooltip, audio.skipToNext),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final queueService = GetIt.instance<QueueService>();
@@ -537,6 +664,10 @@ class NowPlayingBar extends ConsumerWidget {
                 stream: queueService.getQueueStream(),
                 initialData: queueService.getQueue(),
                 builder: (context, snapshot) {
+                  if (onDrive != null) {
+                    final current = snapshot.data?.currentTrack;
+                    return current == null ? const SizedBox.shrink() : _driveBar(ref, current);
+                  }
                   if (snapshot.hasData && snapshot.data!.saveState.isRestoring && !usingPlayerSplitScreen) {
                     return buildLoadingQueueBar(ref, snapshot.data!.saveState);
                   } else if (snapshot.hasData && snapshot.data!.currentTrack != null && !usingPlayerSplitScreen) {

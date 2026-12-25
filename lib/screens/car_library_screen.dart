@@ -1,11 +1,12 @@
 import 'package:finamp/components/MusicScreen/sort_and_filter_row.dart';
 import 'package:finamp/components/album_image.dart';
-import 'package:finamp/components/car_controls.dart';
+import 'package:finamp/components/now_playing_bar.dart';
 import 'package:finamp/components/global_snackbar.dart';
 import 'package:finamp/extensions/localizations.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/models/music_models.dart';
+import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/music_providers.dart';
 import 'package:finamp/services/music_screen_provider.dart';
 import 'package:finamp/services/queue_service.dart';
@@ -16,15 +17,15 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 
 import 'settings_screen.dart';
 
-class CarLibraryScreen extends StatefulWidget {
+class CarLibraryScreen extends ConsumerStatefulWidget {
   const CarLibraryScreen({super.key, this.collection});
   final FinampPlayableDto? collection;
 
   @override
-  State<CarLibraryScreen> createState() => _CarLibraryScreenState();
+  ConsumerState<CarLibraryScreen> createState() => _CarLibraryScreenState();
 }
 
-class _CarLibraryScreenState extends State<CarLibraryScreen> {
+class _CarLibraryScreenState extends ConsumerState<CarLibraryScreen> {
   ContentType tab = ContentType.albums;
   bool busy = false;
 
@@ -46,68 +47,67 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final parent = widget.collection;
-    return Theme(
-      data: carTheme(),
-      child: Scaffold(
-        body: SafeArea(
-          minimum: const EdgeInsets.all(12),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final scale = (box.maxHeight / 460).clamp(1.0, 1.35);
-              final bar = (box.maxHeight * .16).clamp(58.0, 90.0);
-              final wide = box.maxWidth >= 700;
-              return Column(
-                spacing: 10,
-                children: [
-                  SizedBox(
-                    height: bar,
-                    child: Row(
-                      spacing: 10,
-                      children: [
-                        SizedBox(
-                          width: box.maxWidth * .24,
-                          child: _button('Drive', Icons.directions_car_rounded, drive, active: true),
-                        ),
-                        if (parent != null)
-                          SizedBox(
-                            width: box.maxWidth * .19,
-                            child: _button('Back', Icons.arrow_back_rounded, () => Navigator.pop(context)),
-                          ),
-                        Expanded(
-                          child: Text(
-                            parent?.item.name ?? context.l10n.library,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 26 * scale, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        if (parent == null)
-                          SizedBox(
-                            width: box.maxWidth * .26,
-                            child: _button(
-                              context.l10n.settings,
-                              Icons.settings_rounded,
-                              () => Navigator.pushNamed(context, SettingsScreen.routeName),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (busy) const LinearProgressIndicator(),
-                  Expanded(
-                    child: AbsorbPointer(
-                      absorbing: busy,
-                      child: Consumer(
-                        builder: (_, ref, _) =>
-                            parent == null ? _browse(ref, bar, scale, wide) : _tracks(ref, parent, bar, scale),
+    final offline = ref.watch(finampSettingsProvider.isOffline);
+    return Scaffold(
+      bottomNavigationBar: NowPlayingBar(onDrive: drive),
+      body: SafeArea(
+        minimum: const EdgeInsets.all(12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = (box.maxHeight / 460).clamp(1.0, 1.35);
+            final bar = (box.maxHeight * .16).clamp(58.0, 90.0);
+            final wide = box.maxWidth >= 700;
+            return Column(
+              spacing: 10,
+              children: [
+                SizedBox(
+                  height: bar,
+                  child: Row(
+                    spacing: 10,
+                    children: [
+                      SizedBox(
+                        width: box.maxWidth * .24,
+                        child: _button('Drive', Icons.directions_car_rounded, drive, active: true),
                       ),
+                      if (parent != null)
+                        SizedBox(
+                          width: box.maxWidth * .19,
+                          child: _button('Back', Icons.arrow_back_rounded, () => Navigator.pop(context)),
+                        ),
+                      Expanded(
+                        child: Text(
+                          parent?.item.name ?? (offline ? 'Downloaded music' : 'All music • Jellyfin'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 26 * scale, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      if (parent == null)
+                        SizedBox(
+                          width: box.maxWidth * .26,
+                          child: _button(
+                            context.l10n.settings,
+                            Icons.settings_rounded,
+                            () => Navigator.pushNamed(context, SettingsScreen.routeName),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (busy) const LinearProgressIndicator(),
+                Expanded(
+                  child: AbsorbPointer(
+                    absorbing: busy,
+                    child: Consumer(
+                      builder: (_, ref, _) =>
+                          parent == null ? _browse(ref, bar, scale, wide) : _tracks(ref, parent, bar, scale),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -122,7 +122,7 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
     };
     final request = MusicScreenPlayable<FinampPlayableDto>(
       tab: tab,
-      library: currentLibraryPlaceholder,
+      library: allLibraryPlaceholder,
       sortConfig: ResolvedSortConfig.defaultSort,
       source: QueueItemSource.rawId(
         type: QueueItemSourceType.filteredList,
@@ -158,7 +158,7 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
         ),
         Expanded(
           child: PagedGridView<int, FinampDisplayableOrPlayable>(
-            key: ValueKey(tab),
+            key: ValueKey((tab, ref.watch(finampSettingsProvider.isOffline))),
             state: state,
             fetchNextPage: () => pager.newPage(),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -183,7 +183,19 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
                   } else {
                     Navigator.push(
                       context,
-                      MaterialPageRoute<void>(builder: (_) => CarLibraryScreen(collection: child)),
+                      MaterialPageRoute<void>(
+                        builder: (_) => CarLibraryScreen(
+                          collection: child is Artist
+                              ? Artist<Track>(
+                                  child.item,
+                                  source: child.source,
+                                  sortConfig: child.sortConfig,
+                                  type: ArtistChildType.tracks,
+                                  library: allLibraryPlaceholder,
+                                )
+                              : child,
+                        ),
+                      ),
                     );
                   }
                 });
@@ -254,8 +266,8 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
     return FilledButton(
       onPressed: tap,
       style: FilledButton.styleFrom(
-        backgroundColor: active ? null : const Color(0xff202d39),
-        foregroundColor: active ? null : Colors.white,
+        backgroundColor: active ? null : ColorScheme.of(context).surfaceContainerHigh,
+        foregroundColor: active ? null : ColorScheme.of(context).onSurface,
         minimumSize: Size.zero,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -280,7 +292,7 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
     final item = child.item;
     final artist = item.artists?.join(', ') ?? item.albumArtist ?? '';
     return Material(
-      color: const Color(0xff202d39),
+      color: ColorScheme.of(context).surfaceContainerHigh,
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -313,7 +325,7 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
                           artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 18 * scale, color: const Color(0xffb7cad9)),
+                          style: TextStyle(fontSize: 18 * scale, color: ColorScheme.of(context).onSurfaceVariant),
                         ),
                       ),
                   ],
@@ -322,7 +334,7 @@ class _CarLibraryScreenState extends State<CarLibraryScreen> {
               Icon(
                 child is Track ? Icons.play_arrow_rounded : Icons.chevron_right_rounded,
                 size: 36 * scale,
-                color: const Color(0xff66eac6),
+                color: ColorScheme.of(context).primary,
               ),
             ],
           ),

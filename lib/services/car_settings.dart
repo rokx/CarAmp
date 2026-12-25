@@ -54,6 +54,19 @@ class CarSettings extends ChangeNotifier {
   // Run before download workers, network automation and saved queue loading.
   void initialize(Box<dynamic> box) {
     _box = box;
+    // Once per installation, upgrade the old transport-only default. The user
+    // can still choose a different policy in Network settings afterwards.
+    if (box.get('serverAwareLibrary') != true) {
+      final settings = FinampSettingsHelper.finampSettings;
+      if (settings.autoOffline == AutoOfflineOption.disconnected) {
+        FinampSetters.setAutoOffline(AutoOfflineOption.unreachable);
+      }
+      // Older versions paused automation even when switching back online.
+      if (!settings.isOffline && !settings.autoOfflineListenerActive) {
+        FinampSetters.setAutoOfflineListenerActive(true);
+      }
+      unawaited(box.put('serverAwareLibrary', true));
+    }
     _configure();
   }
 

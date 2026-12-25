@@ -1,3 +1,4 @@
+import 'package:finamp/services/theme_provider.dart' show PlayerScreenTheme;
 import 'package:finamp/services/car_settings.dart';
 import 'package:finamp/components/MusicScreen/offline_mode_switch_list_tile.dart';
 import 'package:finamp/components/album_image.dart';
@@ -8,7 +9,6 @@ import 'package:finamp/services/audio_service_helper.dart';
 import 'package:finamp/services/current_album_image_provider.dart' show currentAlbumImageProvider;
 import 'package:finamp/services/current_track_metadata_provider.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
-import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/media_state_stream.dart';
 import 'package:finamp/services/music_player_background_task.dart';
 import 'package:finamp/services/network_manager.dart';
@@ -36,6 +36,7 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
     try {
       await GetIt.I<AudioServiceHelper>().shuffleAll(
         onlyShowFavorites: favorites,
+        allLibraries: true,
         onStarted: (items) {
           final albums = items.map((item) => item.albumId).nonNulls.toSet();
           final count = items.length;
@@ -72,22 +73,24 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
       listenable: carSettings,
       builder: (context, _) {
         final selected = carSettings.waiting ? carSettings.manuallyOffline : offline;
-        return CarControls(
-          waitingFor: waitingFor,
-          title: track?.title,
-          subtitle: track == null
-              ? GetIt.I<FinampUserHelper>().currentUser?.currentView?.name ?? 'Jellyfin'
-              : processArtist(track.artist, context),
-          artwork: AlbumImage(imageListenable: currentAlbumImageProvider, borderRadius: BorderRadius.circular(20)),
-          progress: _Progress(duration: track?.duration),
-          playing: playing,
-          offline: selected,
-          onLibrary: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CarLibraryScreen())),
-          onOffline: () => setManualOfflineMode(!selected),
-          onShuffle: starting ? null : shuffle,
-          onPrevious: audio.skipToPrevious,
-          onToggle: audio.togglePlayback,
-          onNext: audio.skipToNext,
+        return PlayerScreenTheme(
+          child: CarControls(
+            waitingFor: waitingFor,
+            title: track?.title,
+            subtitle: track == null
+                ? (offline ? 'Downloaded music' : 'All music • Jellyfin')
+                : processArtist(track.artist, context),
+            artwork: AlbumImage(imageListenable: currentAlbumImageProvider, borderRadius: BorderRadius.circular(20)),
+            progress: _Progress(duration: track?.duration),
+            playing: playing,
+            offline: selected,
+            onLibrary: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CarLibraryScreen())),
+            onOffline: () => setManualOfflineMode(!selected),
+            onShuffle: starting ? null : shuffle,
+            onPrevious: audio.skipToPrevious,
+            onToggle: audio.togglePlayback,
+            onNext: audio.skipToNext,
+          ),
         );
       },
     );

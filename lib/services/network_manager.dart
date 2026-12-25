@@ -141,6 +141,16 @@ Future<bool?> serverReachability(Ref ref, ServerPingType target) async {
   final state = connectivity.requireValue;
   if (state == FinampConnectivityState.none) return false;
 
+  if (ref.watch(FinampUserHelper.finampCurrentUserProvider) == null) return null;
+  // Jellyfin can disappear or recover without Android changing networks.
+  // Refresh endpoint results, not just the provider that reads their cache.
+  if (Platform.isAndroid &&
+      target != ServerPingType.active &&
+      ref.watch(finampSettingsProvider.autoOffline) == AutoOfflineOption.unreachable &&
+      ref.watch(finampSettingsProvider.autoOfflineListenerActive)) {
+    final retry = Timer(const Duration(seconds: 15), ref.invalidateSelf);
+    ref.onDispose(retry.cancel);
+  }
   final api = GetIt.instance<JellyfinApiHelper>();
   switch (target) {
     case ServerPingType.local:

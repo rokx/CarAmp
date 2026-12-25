@@ -1498,6 +1498,7 @@ class DownloadsService {
     List<BaseItemDtoType> includeItemTypes = const [],
     BaseItemDto? relatedTo,
     bool fullyDownloaded = false,
+    bool requirePlayable = false,
     BaseItemId? viewFilter,
     BaseItemId? childViewFilter,
     bool nullableViewFilters = true,
@@ -1506,6 +1507,13 @@ class DownloadsService {
     ArtistType? artistType,
     BaseItemId? genreFilter,
   }) {
+    // Albums and playlists link to tracks. Album artists link back to albums.
+    final FilterQuery<DownloadItem> playableTrack = (q) => q
+        .typeEqualTo(DownloadItemType.track)
+        .group(
+          (q) =>
+              q.stateEqualTo(DownloadItemState.complete).or().stateEqualTo(DownloadItemState.needsRedownloadComplete),
+        );
     List<int> favoriteIds = [];
     List<int> libraryFilteredIds = [];
     if (onlyFavorites && !includeItemTypes.contains(BaseItemDtoType.genre)) {
@@ -1540,6 +1548,12 @@ class DownloadsService {
         .optional(
           includeItemTypes.isNotEmpty,
           (q) => q.anyOf<BaseItemDtoType, dynamic>(includeItemTypes, (q, type) => q.baseItemTypeEqualTo(type)),
+        )
+        .optional(
+          requirePlayable,
+          (q) => infoForType == BaseItemDtoType.album
+              ? q.infoFor((album) => album.baseItemTypeEqualTo(BaseItemDtoType.album).info(playableTrack))
+              : q.info(playableTrack),
         )
         // If allPlaylists is info downloaded, we may have info for empty
         // playlists.  We should only return playlists with at least 1 required

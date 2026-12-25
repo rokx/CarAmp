@@ -461,6 +461,9 @@ Future<List<BaseItemDto>?> _buildHomeSectionItemsOffline({
         // TODO use the filter config for this instead of global(several places)?
         // Might need to refactor sortconfig into some preexising providers to eliminate direct global setting usage
         fullyDownloaded: ref.watch(finampSettingsProvider.onlyShowFullyDownloaded),
+        requirePlayable:
+            request.library == allLibraryPlaceholder &&
+            const {ContentType.albums, ContentType.playlists, ContentType.albumArtists}.contains(request.tab),
         viewFilter: libraryId,
         childViewFilter: [ContentType.albums, ContentType.playlists].contains(request.tab) ? null : libraryId,
         nullableViewFilters: ref.watch(finampSettingsProvider.showDownloadsWithUnknownLibrary),
