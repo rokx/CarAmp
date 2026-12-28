@@ -262,7 +262,11 @@ class JellyfinUserWidget extends StatelessWidget {
             decoration: BoxDecoration(
               color: Theme.brightnessOf(context) == Brightness.dark ? Colors.white : Colors.black,
             ),
-            child: Image.asset('images/finamp.png', width: avatarSize, height: avatarSize),
+            child: Image.asset(
+              Theme.of(context).platform == TargetPlatform.android ? 'assets/icon/caramp.png' : 'images/finamp.png',
+              width: avatarSize,
+              height: avatarSize,
+            ),
           );
         }
       } else {

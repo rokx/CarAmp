@@ -60,8 +60,16 @@ android {
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
-            resValue "string", "app_name", "CarAmp"
+            if (project.findProperty('carampPreview') == 'true') {
+                // Actions applies the persistent preview signer after compilation.
+                signingConfig signingConfigs.debug
+                applicationIdSuffix '.localpreview'
+                resValue "string", "app_name", "CarAmp Debug"
+                ndk { abiFilters 'arm64-v8a' }
+            } else {
+                signingConfig signingConfigs.release
+                resValue "string", "app_name", "CarAmp"
+            }
             // shrinkResources false
             // minifyEnabled false
         }

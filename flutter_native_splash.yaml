@@ -2,7 +2,7 @@
 # - lightColorScheme.background = #FCFDFE
 # - darkColorScheme.background = #101315
 flutter_native_splash:
-  android: true
+  android: false # CarAmp uses native Android vector resources.
   ios: true
   web: false
 

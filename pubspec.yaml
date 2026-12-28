@@ -15,7 +15,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 1.1.0+207
+version: 1.1.0+208
 
 environment:
   sdk: ^3.9.0
@@ -240,9 +240,10 @@ flutter:
     - images/album_white.png
     - images/finamp_cropped.png
     - images/finamp_cropped.svg
+    - images/caramp.svg
     - images/jellyfin-icon-transparent.png
     - assets/icon/icon_square_bg-black.png # preview image for Discord RPC Fallback Icon Setting
-    - assets/icon/icon_combined.png # preview image for Discord RPC Fallback Icon Setting
+    - assets/icon/caramp.png # preview image for Discord RPC Fallback Icon Setting
     - assets/icon/icon_square_bg-white.png # preview image for Discord RPC Fallback Icon Setting
     - images/finamp_cropped.png # preview image for Discord RPC Fallback Icon Setting
     - assets/icon/icon_white_noborder.png # preview image for Discord RPC Fallback Icon Setting
@@ -280,7 +281,7 @@ flutter:
   # see https://flutter.dev/custom-fonts/#from-packages
 
 flutter_launcher_icons:
-  android: true
+  android: false # CarAmp uses native Android vector resources.
   ios: true
   image_path: "assets/icon/icon_combined.png"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"

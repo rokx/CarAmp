@@ -3760,7 +3760,7 @@ enum DiscordRpcIcon {
   String toImage() {
     switch (this) {
       case dark:
-        return "assets/icon/icon_combined.png";
+        return "assets/icon/caramp.png";
       case black:
         return "assets/icon/icon_square_bg-black.png";
       case light:

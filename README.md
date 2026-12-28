@@ -1,10 +1,12 @@
 # CarAmp
 
+<img src="assets/icon/caramp.png" width="112" alt="CarAmp logo">
+
 An experimental Android head-unit fork of [Finamp](https://github.com/jmshrv/finamp/tree/51690fb38a2a1bdca847e52d4c7e564aa45f0ca9) 1.1.0, under the [Mozilla Public License 2.0](LICENSE). CarAmp runs directly on an Android display. Projected Android Auto and CarPlay interfaces remain under their existing platform controls.
 
 ## Target head unit
 
-The reference display is a Roco K706 reporting Android 10 at 1280×720. The dashboard sizes controls from the space Android gives the app after system bars and density scaling. The APK includes both 32-bit and 64-bit ARM support. Device compatibility is pending a check on the head unit.
+The reference display is a Roco K706 reporting Android 10 at 1280×720. The dashboard sizes controls from the space Android gives the app after system bars and density scaling. Starting with build 208, the APK requires a 64-bit Android system supporting `arm64-v8a`. Build 207 remains available for 32-bit Android. Device compatibility is pending a check on the head unit.
 
 ## First drive setup
 
@@ -50,13 +52,12 @@ The updater selects the highest numbered `CarAmp-build-<number>.apk` among the 1
 
 ## Build and check
 
-Use the Flutter SDK pinned in `.fvmrc`, Android SDK 36, NDK 28.2.13676358 and Rust via rustup on PATH. All debug builds use the name **CarAmp Debug** and application ID `dev.caramp.player.localpreview`. Stable builds use **CarAmp** and `dev.caramp.player`.
+Use the Flutter SDK pinned in `.fvmrc`, Android SDK 36, NDK 28.2.13676358 and Rust via rustup on PATH. Optimized previews and debug builds use the name **CarAmp Debug** and application ID `dev.caramp.player.localpreview`. Stable builds use **CarAmp** and `dev.caramp.player`.
 
 ```sh
 flutter pub get
 flutter test
-flutter build apk --debug
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
+ORG_GRADLE_PROJECT_carampPreview=true flutter build apk --release --target-platform android-arm64 --no-pub
 ```
 
 For a device check, download a short playlist, disconnect, force-stop and reopen CarAmp, and play two tracks. Reconnect, change the playlist on Jellyfin, sync and verify the revised selection after transfers finish.

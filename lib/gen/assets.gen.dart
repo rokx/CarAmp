@@ -36,8 +36,8 @@ class $ImagesGen {
 class $AssetsIconGen {
   const $AssetsIconGen();
 
-  /// File path: assets/icon/icon_combined.png
-  AssetGenImage get iconCombined => const AssetGenImage('assets/icon/icon_combined.png');
+  /// File path: assets/icon/caramp.png
+  AssetGenImage get iconCombined => const AssetGenImage('assets/icon/caramp.png');
 
   /// File path: assets/icon/icon_square_bg-black.png
   AssetGenImage get iconSquareBgBlack => const AssetGenImage('assets/icon/icon_square_bg-black.png');
