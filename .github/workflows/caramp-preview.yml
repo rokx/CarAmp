@@ -21,11 +21,13 @@ jobs:
         with:
           flutter-version: '3.47.9'
           channel: stable
-      - name: Build universal preview
+      - name: Build optimized ARM64 preview
+        env:
+          ORG_GRADLE_PROJECT_carampPreview: 'true'
         run: |
           rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android i686-linux-android
           flutter pub get
-          flutter build apk --debug --no-pub
+          flutter build apk --release --target-platform android-arm64 --no-pub
       - name: Sign with the persistent preview key
         env:
           KEYSTORE: ${{ secrets.CARAMP_PREVIEW_KEYSTORE_BASE64 }}
@@ -40,13 +42,19 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s' "$KEYSTORE" | base64 --decode > "$key"
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          input=build/app/outputs/flutter-apk/app-debug.apk
+          input=build/app/outputs/flutter-apk/app-release.apk
           code=$("$tools/aapt" dump badging "$input" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")
           [[ "$code" =~ ^[0-9]+$ ]]
           apk="CarAmp-build-$code.apk"
           "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" "$input"
-          "$tools/apksigner" verify "$apk"
+          "$tools/apksigner" verify --print-certs "$apk" > signer.txt
+          grep -F 'certificate SHA-256 digest: c51207013ee4de421a6b5bfc137cb57f9080c685b07cc4fa2e003870bd76d9fc' signer.txt
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='dev.caramp.player.localpreview'" badging.txt
+          grep -F "application-label:'CarAmp Debug'" badging.txt
+          grep -Fx "native-code: 'arm64-v8a'" badging.txt
+          if grep -q '^application-debuggable' badging.txt; then exit 1; fi
           sha256sum "$apk" > "$apk.sha256"
           echo "BUILD=$code" >> "$GITHUB_ENV"
       - name: Publish preview
@@ -56,4 +64,5 @@ jobs:
           apk="CarAmp-build-$BUILD.apk"
           gh release create "caramp-build-$BUILD" "$apk" "$apk.sha256" \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "CarAmp preview • Build $BUILD" --generate-notes
+            --title "CarAmp preview • Build $BUILD" --generate-notes \
+            --notes "Optimized ARM64 preview for 64-bit Android systems (arm64-v8a). Updates CarAmp Local and CarAmp Debug builds 205 and later. Install while parked."
