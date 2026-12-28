@@ -25,7 +25,7 @@ gh release view "caramp-build-$code" --repo "$repo" --json isDraft,isPrerelease,
 
 ## Update compatibility
 
-- Starting with build 208, use `ORG_GRADLE_PROJECT_carampPreview=true flutter build apk --release --target-platform android-arm64 --no-pub` for preview compilation. Verify that only `arm64-v8a` is packaged. Keep Android vector resources in sync with `images/caramp.svg`.
+- Starting with build 208, use `ORG_GRADLE_PROJECT_carampPreview=true flutter build apk --release --target-platform android-arm64` for preview compilation. Verify that only `arm64-v8a` is packaged. Keep Android vector resources in sync with `images/caramp.svg`.
 
 - The launcher name is **CarAmp Debug** until stable. Preserve package `dev.caramp.player.localpreview` and the build 205 certificate SHA-256 fingerprint `c51207013ee4de421a6b5bfc137cb57f9080c685b07cc4fa2e003870bd76d9fc`. Preview 1 used a different package and key.
 - The repository already has Actions secrets `CARAMP_PREVIEW_KEYSTORE_BASE64`, `CARAMP_PREVIEW_STORE_PASSWORD`, `CARAMP_PREVIEW_ALIAS` and `CARAMP_PREVIEW_KEY_PASSWORD`. Keep values private. Never publish an APK signed only with the runner's temporary debug key.

@@ -57,7 +57,7 @@ Use the Flutter SDK pinned in `.fvmrc`, Android SDK 36, NDK 28.2.13676358 and Ru
 ```sh
 flutter pub get
 flutter test
-ORG_GRADLE_PROJECT_carampPreview=true flutter build apk --release --target-platform android-arm64 --no-pub
+ORG_GRADLE_PROJECT_carampPreview=true flutter build apk --release --target-platform android-arm64
 ```
 
 For a device check, download a short playlist, disconnect, force-stop and reopen CarAmp, and play two tracks. Reconnect, change the playlist on Jellyfin, sync and verify the revised selection after transfers finish.
