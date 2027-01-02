@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:collection/collection.dart';
 import 'package:finamp/components/global_snackbar.dart';
 import 'package:finamp/extensions/localizations.dart';
@@ -81,6 +82,17 @@ class AudioServiceHelper {
         onlyFavorites: onlyShowFavorites,
         nullableViewFilters: FinampSettingsHelper.finampSettings.showDownloadsWithUnknownLibrary,
       )).map((e) => e.baseItem!).toList();
+      if (library == null) {
+        final ids = items.map((t) => t.id).toSet();
+        items.addAll(
+          carAudioCache.tracks.where(
+            (t) =>
+                (!onlyShowFavorites || (t.userData?.isFavorite ?? false)) &&
+                (genreFilter == null || (t.genreItems?.any((g) => g.id == genreFilter.id) ?? false)) &&
+                ids.add(t.id),
+          ),
+        );
+      }
       items.shuffle();
       final count = itemCount ?? FinampSettingsHelper.finampSettings.trackShuffleItemCount;
       if (items.length > count) {

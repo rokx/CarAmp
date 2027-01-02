@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:app_links/app_links.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:collection/collection.dart';
@@ -152,6 +153,7 @@ class QueueService {
       if (carSettings.checkpoints && event.playing && _savedQueueState == SavedQueueState.pendingSave) {
         _savedQueueState = SavedQueueState.saving;
       }
+      if (event.playing && event.processingState == AudioProcessingState.ready) carAudioCache.played(_currentTrack);
       if (wasPlaying && !event.playing) _checkpoint();
       wasPlaying = event.playing;
       if (event.playing && carSettings.waiting) _pauseRemoteTrack();
@@ -223,7 +225,12 @@ class QueueService {
 
   void _pauseRemoteTrack() {
     final current = _currentTrack;
-    if (current == null || current.item.extras?['downloadedTrackPath'] != null || _audioHandler.paused) return;
+    if (current == null ||
+        current.item.extras?['downloadedTrackPath'] != null ||
+        carAudioCache.path(current.baseItemId) != null ||
+        _audioHandler.paused) {
+      return;
+    }
     _interruptedTrack = current.id;
     _checkpoint();
     unawaited(_audioHandler.pauseForTunnel());
@@ -542,7 +549,8 @@ class QueueService {
     if (carSettings.waiting &&
         !carSettings.manuallyOffline &&
         info.currentTrack != null &&
-        _downloadsService.getTrackDownload(id: info.currentTrack)?.file == null) {
+        _downloadsService.getTrackDownload(id: info.currentTrack)?.file == null &&
+        carAudioCache.path(info.currentTrack) == null) {
       _deferredRestore = true;
       _savedQueueState = SavedQueueState.pendingSave;
       return;
@@ -662,7 +670,8 @@ class QueueService {
 
       if (FinampSettingsHelper.finampSettings.isOffline) {
         for (var id in missingIds) {
-          jellyfin_models.BaseItemDto? item = _downloadsService.getTrackDownload(id: id)?.baseItem;
+          jellyfin_models.BaseItemDto? item =
+              _downloadsService.getTrackDownload(id: id)?.baseItem ?? carAudioCache.track(id);
           if (item != null) {
             idMap[id] = item;
           }
@@ -1747,7 +1756,7 @@ class QueueService {
 
     if (item.type == "Audio") {
       downloadedTrack = _downloadsService.getTrackDownload(item: item);
-      isDownloaded = downloadedTrack?.file != null;
+      isDownloaded = downloadedTrack?.file != null || carAudioCache.path(item.id) != null;
     } else {
       downloadedCollection = await _downloadsService.getCollectionInfo(item: item);
       if (downloadedCollection != null) {
@@ -1795,6 +1804,7 @@ class QueueService {
         "itemJson": item.toJson(setOffline: false),
         "shouldTranscode": FinampSettingsHelper.finampSettings.shouldTranscode,
         "downloadedTrackPath": downloadedTrack?.file?.path,
+        "playbackCache": downloadedTrack?.file == null && isDownloaded,
         "isDownloaded": isDownloaded,
         "android.media.extra.DOWNLOAD_STATUS": isDownloaded ? 2 : 0,
         "android.media.IS_EXPLICIT": item.isExplicit ? 1 : 0,

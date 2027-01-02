@@ -4,6 +4,7 @@ import 'dart:core';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:bits/bits.dart';
@@ -2581,7 +2582,12 @@ class FinampQueueInfo {
   }
 
   int get undownloadedTracks {
-    return fullQueue.where((e) => e.item.extras?["android.media.extra.DOWNLOAD_STATUS"] != 2).length;
+    return fullQueue.where((e) {
+      final extras = e.item.extras;
+      if (extras?['android.media.extra.DOWNLOAD_STATUS'] == 2 && extras?['playbackCache'] != true) return false;
+      final id = extras?['itemJson']?['Id'];
+      return id is! String || carAudioCache.path(BaseItemId(id)) == null;
+    }).length;
   }
 }
 

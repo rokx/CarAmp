@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/components/curated_item_filter_row.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
@@ -330,6 +331,7 @@ Future<List<BaseItemDto>> getArtistTracks(
   // Get Items
   if (isOffline) {
     // In Offline Mode:
+    ref.watch(cacheRevisionProvider);
     // First fetch every album of the album artist
     final List<BaseItemDto> allAlbumArtistAlbums = filterOfflineArtistType == ArtistType.artist
         ? []
@@ -362,6 +364,18 @@ Future<List<BaseItemDto>> getArtistTracks(
     // Add the remaining tracks
     sortedTracks.addAll(allPerformingArtistTracksFiltered);
 
+    if (libraryFilter == allLibraryPlaceholder) {
+      final ids = sortedTracks.map((t) => t.id).toSet();
+      for (final track in carAudioCache.tracks) {
+        if (onlyFavorites && track.userData?.isFavorite != true) continue;
+        if (genreFilter != null && track.genreItems?.any((g) => g.id == genreFilter) != true) continue;
+        if (((track.albumArtists?.any((a) => a.id == artist.id) ?? false) ||
+                (track.artistItems?.any((a) => a.id == artist.id) ?? false)) &&
+            ids.add(track.id)) {
+          sortedTracks.add(track);
+        }
+      }
+    }
     if (sortAndFilterConfiguration != null) {
       return sortLikeAlbums
           ? sortTracksLikeAlbums(sortedTracks, sortAndFilterConfiguration)

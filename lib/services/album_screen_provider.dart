@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
@@ -23,9 +24,22 @@ Future<(List<BaseItemDto>, List<BaseItemDto>)> getAlbumOrPlaylistTracks(Ref ref,
   List<BaseItemDto> playableTracks;
 
   if (isOffline) {
+    ref.watch(cacheRevisionProvider);
     final downloadsService = GetIt.instance<DownloadsService>();
     allTracks = await downloadsService.getCollectionTracks(parent, playable: false);
     playableTracks = await downloadsService.getCollectionTracks(parent, playable: true);
+    if (parent.type == 'MusicAlbum') {
+      final cached = carAudioCache.tracks.where((t) => t.albumId == parent.id).toList();
+      if (cached.isNotEmpty) {
+        int byDisc(BaseItemDto a, BaseItemDto b) {
+          final disc = (a.parentIndexNumber ?? 0).compareTo(b.parentIndexNumber ?? 0);
+          return disc == 0 ? (a.indexNumber ?? 0).compareTo(b.indexNumber ?? 0) : disc;
+        }
+
+        allTracks = carAudioCache.merge(allTracks, cached)..sort(byDisc);
+        playableTracks = carAudioCache.merge(playableTracks, cached)..sort(byDisc);
+      }
+    }
   } else {
     allTracks =
         await jellyfinApiHelper.getItems(

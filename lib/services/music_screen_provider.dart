@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:collection/collection.dart';
 import 'package:finamp/extensions/list.dart';
 import 'package:finamp/models/music_models.dart';
@@ -409,6 +410,8 @@ Future<List<BaseItemDto>?> _buildHomeSectionItemsOffline({
   required MusicScreenPlayable request,
 }) async {
   final downloadsService = GetIt.instance<DownloadsService>();
+  final includeCache = request.library == allLibraryPlaceholder && request.sortConfig.filters.isEmpty;
+  if (includeCache) ref.watch(cacheRevisionProvider);
 
   List<DownloadStub> offlineItems;
   List<BaseItemDto> items;
@@ -478,6 +481,7 @@ Future<List<BaseItemDto>?> _buildHomeSectionItemsOffline({
     }
 
     items = offlineItems.map((e) => e.baseItem).nonNulls.toList();
+    if (includeCache) items = carAudioCache.merge(items, carAudioCache.library(request.tab));
   }
 
   final letterFilter = request.sortConfig.filters.firstWhereOrNull((x) => x.type == ItemFilterType.startsWithCharacter);

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:finamp/services/car_settings.dart';
@@ -635,7 +636,9 @@ class MusicPlayerBackgroundTask extends BaseAudioHandler with SeekHandler, Queue
         return;
       }
     }
-    if (carSettings.waiting && queueService.getCurrentTrack()?.item.extras?['downloadedTrackPath'] == null) {
+    if (carSettings.waiting &&
+        queueService.getCurrentTrack()?.item.extras?['downloadedTrackPath'] == null &&
+        carAudioCache.path(queueService.getCurrentTrack()?.baseItemId) == null) {
       return;
     }
     if (_shouldIgnorePlayPauseAfterRecentSkip) {
@@ -1373,8 +1376,27 @@ class MusicPlayerBackgroundTask extends BaseAudioHandler with SeekHandler, Queue
   /// Called by onAddQueueItem and onUpdateQueue.
   Future<AudioSource> _queueItemToAudioSource(FinampQueueItem queueItem) async {
     if (queueItem.item.extras!["downloadedTrackPath"] == null) {
-      // If downloadedTrack wasn't passed, we assume that the item is not
-      // downloaded.
+      if (Platform.isAndroid && (carAudioCache.enabled || carAudioCache.path(queueItem.baseItemId) != null)) {
+        // Resolve local files at request time, including replay within an existing queue.
+        final direct = await _trackUri(queueItem.item, addToken: false);
+        var uri = direct;
+        if (queueItem.item.extras!['shouldTranscode'] == true) {
+          // A single progressive container is playable from a file offline.
+          final codec = direct.queryParameters['audioCodec']!;
+          final container = switch (codec) {
+            'opus' || 'vorbis' => 'ogg',
+            _ => codec,
+          };
+          final query = Map.of(direct.queryParameters)
+            ..remove('segmentContainer')
+            ..['transcodingContainer'] = container;
+          uri = direct.replace(
+            pathSegments: [...direct.pathSegments.take(direct.pathSegments.length - 1), 'Universal'],
+            queryParameters: query,
+          );
+        }
+        return CarStreamSource(queueItem, uri, GetIt.I<FinampUserHelper>().authorizationHeaders);
+      }
 
       // If offline, we throw an error so that we don't accidentally stream from
       // the internet. See the big comment in _trackUri() to see why this was

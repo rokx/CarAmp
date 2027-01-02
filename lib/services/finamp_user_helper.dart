@@ -1,3 +1,4 @@
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
@@ -127,6 +128,7 @@ class FinampUserHelper {
   /// Removes the user with the given id. If the given id is the current user
   /// id, CurrentUserId is cleared.
   void removeUser(String id) {
+    if (currentUser?.id == id) carAudioCache.logout();
     _isar.writeTxnSync(() {
       _isar.finampUsers.filter().idEqualTo(id).deleteAllSync();
     });

@@ -54,6 +54,15 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         registerCarUpdater(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.caramp/storage")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "space") {
+                    result.notImplemented()
+                } else {
+                    val stats = android.os.StatFs(applicationContext.filesDir.absolutePath)
+                    result.success(listOf(stats.totalBytes, stats.availableBytes))
+                }
+            }
         // Inspect only the VPN that applies to this app, not other users' networks.
         val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.caramp/network")

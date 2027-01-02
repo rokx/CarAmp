@@ -1,3 +1,4 @@
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/services/music_player_background_task.dart';
 import 'package:finamp/services/queue_service.dart';
 import 'package:finamp/l10n/app_localizations.dart';
@@ -83,6 +84,7 @@ class IsFavorite extends _$IsFavorite {
           newUserData = await jellyfinApiHelper.removeFavorite(item!.id);
         }
         state = newUserData.isFavorite;
+        carAudioCache.favorite(item!.id, state);
 
         FeedbackHelper.feedback(FeedbackType.heavy);
       } catch (e) {

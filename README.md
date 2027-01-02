@@ -11,7 +11,7 @@ The reference display is a Roco K706 reporting Android 10 at 1280×720. The dash
 ## First drive setup
 
 1. While parked, sign in to your Jellyfin server and select a music library. CarAmp keeps its own sign-in and storage separate from Finamp.
-2. Open **Library → Settings → Full library**, choose an album or playlist and tap its download button. Check **Library → Settings → Downloads** for progress and failures. Wait for transfers to finish before disconnecting. Only music selected for download is retained for offline use.
+2. Open **Library → Settings → Full library**, choose an album or playlist and tap its download button. Check **Library → Settings → Downloads** for progress and failures. Wait for transfers to finish before disconnecting. Manual downloads are kept separately from the automatic playback cache.
 3. Tap **Drive** to return directly to the player. Tap **Offline Mode** so it lights up, then **Shuffle all** to play local tracks from all libraries. The empty player also offers a favorites mix. A queue of streaming tracks may need reloading when switching offline.
 4. To refresh saved collections, turn offline mode off while connected and tap the sync icon under **Library → Settings → Downloads**. Jellyfin is the source of truth. Finamp checks the existing download selections, reconciles changed collections and queues missing files. The sync message can appear before file transfers finish. This does not mirror every track or upload local files.
 5. For automatic updates, open **Library → Settings → Download Settings → Automatically Sync Downloads at Startup**. This defaults to off in debug builds. Turning Offline Mode off resumes automatic switching.
@@ -23,6 +23,14 @@ The driving library shows **All music • Jellyfin** across every music library 
 The dashboard and driving library follow the app theme. The bottom now-playing bar shows progress along its top edge. Tap the artwork or title to return to the dashboard.
 
 The dashboard keeps progress read-only and uses large previous, play/pause and next buttons. Setup, search, download management and detailed player views retain Finamp's interface. Use these while parked. No vehicle speed integration or driver distraction certification is included.
+
+## Cache music while playing
+
+On Android, **Library → Settings → CarAmp • Playback & WireGuard → Cache music while playing** is enabled by default. This switch shows the number of cached tracks, space used and storage reserve. Turning it off stops new writes and keeps existing tracks playable.
+
+CarAmp saves the bytes received during playback. Direct streaming keeps the original audio. Transcoded streaming requests a continuous audio file from Jellyfin using the selected streaming codec and bitrate. Only complete songs appear in **Downloaded music** and offline Shuffle All. Interrupted or partial transfers, including some seeks, may need another play. The separate Wi-Fi requirement applies to manual downloads. Streaming can use mobile data.
+
+The cache leaves at least 10% of the internal storage volume or 1 GB free, whichever is larger. As new data arrives, CarAmp removes eligible tracks with the fewest local plays first, breaking ties by oldest playback. It checks favorite flags for both the song and its album. Unknown favorites, active files and manual downloads are protected. When space cannot be freed, playback continues without saving. Signing out clears that account's playback cache.
 
 ## Resume playback and wait for WireGuard
 

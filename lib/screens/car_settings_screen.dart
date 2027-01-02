@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/components/AudioServiceSettingsScreen/load_queue_on_startup_selector.dart';
 import 'package:finamp/services/car_settings.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
@@ -38,6 +39,26 @@ class CarSettingsScreen extends ConsumerWidget {
               ),
               value: carSettings.checkpoints,
               onChanged: carSettings.setCheckpoints,
+            ),
+            ListenableBuilder(
+              listenable: carAudioCache,
+              builder: (context, _) {
+                final cache = carAudioCache;
+                return SwitchListTile(
+                  title: const Text('Cache music while playing'),
+                  subtitle: Text(
+                    [
+                      '${cache.count} saved tracks • ${(cache.bytes / 1000000).toStringAsFixed(1)} MB',
+                      'Keeps 10% or 1 GB free, whichever is larger. Removes least-played songs first. Favorites, favorite albums and manual downloads are protected.',
+                      if (cache.reserveBytes != null)
+                        'Storage reserve • ${(cache.reserveBytes! / 1000000000).toStringAsFixed(1)} GB',
+                      if (cache.warning != null) cache.warning!,
+                    ].join('\n'),
+                  ),
+                  value: cache.enabled,
+                  onChanged: cache.setEnabled,
+                );
+              },
             ),
             const LoadQueueOnStartupSelector(),
             SwitchListTile(

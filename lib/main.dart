@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:app_links/app_links.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:background_downloader/background_downloader.dart';
@@ -159,6 +160,7 @@ Future<void> main(List<String> args, {bool integrationTesting = false, bool logi
     _mainLog.info("Setup user helper");
     if (Platform.isAndroid) {
       carSettings.initialize(await Hive.openBox<dynamic>('CarAmp'));
+      await carAudioCache.initialize();
     }
     await _setupJellyfinApiData();
     _mainLog.info("setup jellyfin api");
