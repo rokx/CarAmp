@@ -22,10 +22,12 @@ class CarControls extends StatelessWidget {
     required this.onToggle,
     required this.onNext,
     this.onMark,
+    this.upcoming = const [],
   });
 
   final VoidCallback? onMark;
   final String? title, waitingFor;
+  final List<String> upcoming;
   final String subtitle;
   final Widget artwork, progress;
   final bool playing, offline;
@@ -88,6 +90,53 @@ class CarControls extends StatelessWidget {
                                 child: DefaultTextStyle.merge(
                                   style: TextStyle(fontSize: 16 * scale),
                                   child: progress,
+                                ),
+                              ),
+                            if (!empty && upcoming.isNotEmpty && height >= 330)
+                              Container(
+                                margin: EdgeInsets.only(top: 10 * scale),
+                                padding: EdgeInsets.symmetric(horizontal: 14 * scale, vertical: 7 * scale),
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerHigh,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'UP NEXT',
+                                      style: TextStyle(
+                                        color: colors.primary,
+                                        fontSize: 13 * scale,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1.4,
+                                      ),
+                                    ),
+                                    for (final (index, label) in upcoming.take(3).indexed)
+                                      Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 26 * scale,
+                                            child: Text(
+                                              '${index + 1}',
+                                              style: TextStyle(color: colors.primary, fontSize: 16 * scale),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Text(
+                                              label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 17 * scale,
+                                                height: 1.35,
+                                                fontWeight: index == 0 ? FontWeight.w600 : FontWeight.normal,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
                                 ),
                               ),
                           ],

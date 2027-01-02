@@ -176,12 +176,15 @@ class _CarLibraryScreenState extends ConsumerState<CarLibraryScreen> {
                 final child = entry as FinampPlayableDto;
                 return _row(child, scale, () {
                   if (child is Track) {
-                    play((queue) async {
-                      final slice = await ref.read(
-                        getPlayableSliceProvider(item: request, startingOffset: index).future,
-                      );
-                      if (mounted) await queue.startSlicePlayback(slice);
-                    });
+                    final container = GetIt.I<ProviderContainer>();
+                    play(
+                      (queue) => queue.startDrivingQueue(request.source, (offset, limit, _) async {
+                        final page = await container.read(
+                          loadHomeSectionItemsProvider(request: request, startIndex: offset, limit: limit).future,
+                        );
+                        return page ?? [];
+                      }, offset: index),
+                    );
                   } else {
                     Navigator.push(
                       context,
@@ -220,14 +223,17 @@ class _CarLibraryScreenState extends ConsumerState<CarLibraryScreen> {
             if (tracks.isEmpty) return _empty();
             final marked =
                 parent is Album && ref.watch(cacheRevisionProvider.select((cache) => cache.marked(parent.item)));
-            void start({int index = 0, bool shuffle = false}) => play(
-              (queue) => queue.startPlayback(
-                items: tracks.map((track) => track.item).toList(),
-                source: parent.source,
-                startingIndex: shuffle ? null : index,
-                order: shuffle ? FinampPlaybackOrder.shuffled : FinampPlaybackOrder.linear,
-              ),
-            );
+            void start({int index = 0, bool shuffle = false}) {
+              final ordered = shuffle ? (tracks.toList()..shuffle()) : tracks;
+              play(
+                (queue) => queue.startDrivingQueue(
+                  parent.source,
+                  (offset, limit, _) async => ordered.skip(offset).take(limit).map((track) => track.item).toList(),
+                  offset: index,
+                ),
+              );
+            }
+
             final scope = parent is Album
                 ? 'album'
                 : parent is Playlist

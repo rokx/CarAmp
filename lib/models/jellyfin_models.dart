@@ -2148,7 +2148,7 @@ class BaseItemDto with RunTimeTickDuration {
   bool get isArtist => type == "MusicArtist";
 
   /// The first primary blurhash of this item.
-  String? get blurHash => imageBlurHashes?.primary?.values.first;
+  String? get blurHash => imageBlurHashes?.primary?.values.where((hash) => hash.isNotEmpty).firstOrNull;
 
   static final _nonAlphanumericRuns = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 

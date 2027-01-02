@@ -1,3 +1,5 @@
+import 'package:finamp/services/queue_service.dart';
+import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/components/car_mark.dart';
 import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/services/theme_provider.dart' show PlayerScreenTheme;
@@ -21,6 +23,26 @@ import 'package:get_it/get_it.dart';
 import 'package:audio_service/audio_service.dart';
 
 import 'car_library_screen.dart';
+
+final _loopMode = StreamProvider((ref) => GetIt.I<QueueService>().getLoopModeStream());
+
+List<String> _upNext(FinampQueueInfo? queue, FinampLoopMode? repeat) {
+  if (queue == null || queue.currentTrack == null) return [];
+  final current = queue.currentTrack!;
+  final songs = switch (repeat) {
+    FinampLoopMode.one => [current],
+    FinampLoopMode.all => [...queue.nextUp, ...queue.queue, ...queue.previousTracks, current],
+    _ => queue.nextUp.followedBy(queue.queue),
+  };
+  final next = songs.where((song) => !carAudioCache.marked(song.baseItem)).take(3).map((song) {
+    final artist = song.item.artist;
+    return artist == null || artist.isEmpty ? song.item.title : '${song.item.title}  ·  $artist';
+  }).toList();
+  if (next.isNotEmpty && (repeat == FinampLoopMode.one || repeat == FinampLoopMode.all)) {
+    return List.generate(3, (i) => next[i % next.length]);
+  }
+  return next;
+}
 
 class CarDashboard extends ConsumerStatefulWidget {
   const CarDashboard({super.key});
@@ -62,9 +84,9 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
     final offline = ref.watch(finampSettingsProvider.isOffline);
     final current = ref.watch(currentTrackProvider).valueOrNull;
     final track = current?.item;
-    final marked = ref.watch(
-      cacheRevisionProvider.select((cache) => current != null && cache.marked(current.baseItem)),
-    );
+    final cache = ref.watch(cacheRevisionProvider);
+    final marked = current != null && cache.marked(current.baseItem);
+    final upcoming = _upNext(ref.watch(QueueService.queueProvider), ref.watch(_loopMode).valueOrNull);
     ref.listen(currentTrackMetadataProvider, (_, _) {});
     final playing = ref.watch(
       mediaStateProvider.select((state) => state.playbackState.playing && state.fadeDirection != FadeDirection.fadeOut),
@@ -82,6 +104,7 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
         return PlayerScreenTheme(
           child: CarControls(
             waitingFor: waitingFor,
+            upcoming: upcoming,
             title: track?.title,
             subtitle: track == null
                 ? (offline ? 'Downloaded music' : 'All music • Jellyfin')

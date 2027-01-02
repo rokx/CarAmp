@@ -73,11 +73,6 @@ class DownloadsOverview extends StatelessWidget {
                                 ),
                                 style: const TextStyle(color: Colors.grey),
                               ),
-                              if (downloadsService.serverMissingBlurhash)
-                                Text(
-                                  AppLocalizations.of(context)!.missingBlurhashWarning,
-                                  style: const TextStyle(color: Colors.red),
-                                ),
                             ],
                           ),
                         ),

@@ -582,8 +582,10 @@ class MusicPlayerBackgroundTask extends BaseAudioHandler with SeekHandler, Queue
     return _player.addAudioSource(await _queueItemToAudioSource(queueItem));
   }
 
-  Future<void> appendFinampQueueItems(List<FinampQueueItem> queueItems) async {
-    return _player.addAudioSources(await Future.wait(queueItems.map(_queueItemToAudioSource)));
+  Future<void> appendFinampQueueItems(List<FinampQueueItem> queueItems, {bool Function()? stillCurrent}) async {
+    final sources = await Future.wait(queueItems.map(_queueItemToAudioSource));
+    if (stillCurrent != null && !stillCurrent()) return;
+    return _player.addAudioSources(sources);
   }
 
   Future<void> insertFinampQueueItemAt(int index, FinampQueueItem queueItem) async {
@@ -886,12 +888,16 @@ class MusicPlayerBackgroundTask extends BaseAudioHandler with SeekHandler, Queue
       "skipToNext() start: playing=${_player.playing}, fadeDirection=${fadeState.value.fadeDirection}, hasNext=${_player.hasNext}, loopMode=${_player.loopMode}, currentIndex=${_player.currentIndex}, position=${_player.position}",
     );
     _lastSkipCommandAt = DateTime.now();
+    final leaving = _player.sequenceState.currentSource?.tag;
     try {
       if (_player.loopMode == LoopMode.one || !_player.hasNext) {
         // if the user manually skips to the next track, they probably want to actually skip to the next track
         await skipByOffset(1); //!!! don't use _player.nextIndex here, because that adjusts based on loop mode
       } else {
         await _player.seekToNext();
+      }
+      if (Platform.isAndroid && leaving is FinampQueueItem && !carAudioCache.marked(leaving.baseItem)) {
+        carAudioCache.skipped(leaving.baseItem);
       }
       _audioServiceBackgroundTaskLogger.finer("_player.nextIndex: ${_player.nextIndex}");
     } catch (e) {

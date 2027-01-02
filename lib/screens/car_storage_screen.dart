@@ -9,7 +9,7 @@ import 'downloads_screen.dart';
 
 typedef _Audio = ({BaseItemDto item, int bytes});
 
-enum _View { largest, songs, albums, marked }
+enum _View { largest, songs, albums, skipped, marked }
 
 String _size(int bytes) {
   if (bytes >= 1000000000) return '${(bytes / 1e9).toStringAsFixed(2)} GB';
@@ -125,13 +125,16 @@ class _CarStorageScreenState extends State<CarStorageScreen> {
     ),
   );
 
-  Widget _row(BaseItemDto item, List<_Audio> files, {bool manual = false, bool review = false}) {
+  Widget _row(BaseItemDto item, List<_Audio> files, {bool manual = false, bool review = false, int? skips}) {
     final album = item.type == 'MusicAlbum';
     final name = item.name ?? 'Untitled';
     final marked = carAudioCache.marks.any((e) => e.id == item.id);
     final inherited = !marked && carAudioCache.marked(item);
     final details = [
-      if (review)
+      if (skips != null) '$skips ${skips == 1 ? "skip" : "skips"}',
+      if (skips != null && files.isEmpty)
+        'Not cached'
+      else if (review)
         album ? 'Album' : 'Song'
       else if (album)
         '${files.length} cached songs'
@@ -155,7 +158,7 @@ class _CarStorageScreenState extends State<CarStorageScreen> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!review) Text(_size(_sum(files))),
+          if (!review && files.isNotEmpty) Text(_size(_sum(files))),
           const SizedBox(width: 12),
           if (review)
             OutlinedButton.icon(
@@ -169,15 +172,16 @@ class _CarStorageScreenState extends State<CarStorageScreen> {
               onPressed: inherited ? null : () => changeCarMark(item, !marked),
               icon: Icon(marked || inherited ? Icons.flag : Icons.flag_outlined),
             ),
-            IconButton(
-              tooltip: manual ? 'Manage downloads' : 'Clear from cache',
-              onPressed: manual
-                  ? _manage
-                  : clearing
-                  ? null
-                  : () => _clear(name, files, albumId: album ? item.id.raw : null),
-              icon: Icon(manual ? Icons.open_in_new : Icons.delete_outline),
-            ),
+            if (files.isNotEmpty)
+              IconButton(
+                tooltip: manual ? 'Manage downloads' : 'Clear from cache',
+                onPressed: manual
+                    ? _manage
+                    : clearing
+                    ? null
+                    : () => _clear(name, files, albumId: album ? item.id.raw : null),
+                icon: Icon(manual ? Icons.open_in_new : Icons.delete_outline),
+              ),
           ],
         ],
       ),
@@ -220,6 +224,21 @@ class _CarStorageScreenState extends State<CarStorageScreen> {
             ),
           );
         }
+      case _View.skipped:
+        final byId = {for (final f in saved) f.item.id: f, for (final f in cached) f.item.id: f};
+        final cachedIds = cached.map((f) => f.item.id).toSet();
+        final ranked = carAudioCache.skips.toList()..sort((a, b) => b.count.compareTo(a.count));
+        for (final stat in ranked) {
+          final file = byId[stat.item.id];
+          rows.add(
+            () => _row(
+              file?.item ?? stat.item,
+              [?file],
+              skips: stat.count,
+              manual: file != null && !cachedIds.contains(stat.item.id),
+            ),
+          );
+        }
       case _View.marked:
         for (final item in carAudioCache.marks) {
           rows.add(() => _row(item, [], review: true));
@@ -251,6 +270,7 @@ class _CarStorageScreenState extends State<CarStorageScreen> {
                 padding: const EdgeInsets.all(28),
                 child: Center(
                   child: Text(switch (view) {
+                    _View.skipped => 'No songs skipped with Next yet',
                     _View.marked => 'No songs or albums marked',
                     _View.largest => scanning ? 'Checking files…' : 'No audio files found',
                     _ => 'No cached ${view.name}',
@@ -307,12 +327,15 @@ class _CarStorageScreenState extends State<CarStorageScreen> {
                       const ButtonSegment(value: _View.largest, label: Text('Largest files')),
                       const ButtonSegment(value: _View.songs, label: Text('Cached songs')),
                       const ButtonSegment(value: _View.albums, label: Text('Cached albums')),
+                      const ButtonSegment(value: _View.skipped, label: Text('Most skipped')),
                       ButtonSegment(value: _View.marked, label: Text('Marked (${carAudioCache.marks.length})')),
                     ],
                     selected: {view},
                     onSelectionChanged: (value) => setState(() => view = value.single),
                   ),
                 ),
+                if (view == _View.skipped)
+                  const Text('Manual skips on this device. Flag a song for review or remove its cached copy.'),
                 if (view == _View.marked)
                   const Text(
                     'Marked for deletion on this device. Playback skips these items. No files are deleted from Jellyfin or local storage.',

@@ -34,6 +34,17 @@ class AudioServiceHelper {
     void Function(List<BaseItemDto>)? onStarted,
   }) async {
     final library = allLibraries ? null : _finampUserHelper.currentUser!.currentView!;
+    if (allLibraries && genreFilter == null && itemCount == null) {
+      final source = QueueItemSource.rawId(
+        type: onlyShowFavorites ? QueueItemSourceType.favorites : QueueItemSourceType.allTracks,
+        name: QueueItemSourceName(
+          type: onlyShowFavorites ? QueueItemSourceNameType.yourLikes : QueueItemSourceNameType.shuffleAll,
+        ),
+        id: 'car-shuffle',
+      );
+      await _queueService.startDrivingQueue(source, drivingShuffle(source), onStarted: onStarted);
+      return;
+    }
     List<jellyfin_models.BaseItemDto>? items = (await getShuffleAllTracks(
       onlyShowFavorites: onlyShowFavorites,
       library: library,
@@ -65,11 +76,22 @@ class AudioServiceHelper {
     onStarted?.call(items);
   }
 
+  DrivingPage drivingShuffle(QueueItemSource source) => (offset, limit, recent) async {
+    final result = await getShuffleAllTracks(
+      onlyShowFavorites: source.type == QueueItemSourceType.favorites,
+      library: null,
+      itemCount: limit,
+      excludedIds: recent,
+    );
+    return result?.$1 ?? [];
+  };
+
   Future<(List<BaseItemDto>, int)?> getShuffleAllTracks({
     required bool onlyShowFavorites,
     required BaseItemDto? library,
     BaseItemDto? genreFilter,
     int? itemCount,
+    List<String>? excludedIds,
   }) async {
     if (FinampSettingsHelper.finampSettings.isOffline) {
       // If offline, get a shuffled list of tracks from _downloadsHelper.
@@ -93,6 +115,10 @@ class AudioServiceHelper {
           ),
         );
       }
+      if (excludedIds != null) {
+        final excluded = excludedIds.toSet();
+        items.removeWhere((item) => excluded.contains(item.id.raw) || carAudioCache.marked(item));
+      }
       items.shuffle();
       final count = itemCount ?? FinampSettingsHelper.finampSettings.trackShuffleItemCount;
       if (items.length > count) {
@@ -107,6 +133,7 @@ class AudioServiceHelper {
         filters: onlyShowFavorites ? "IsFavorite" : null,
         limit: itemCount ?? FinampSettingsHelper.finampSettings.trackShuffleItemCount,
         sortBy: "Random",
+        excludedIds: excludedIds == null || excludedIds.isEmpty ? null : excludedIds,
         genreFilter: genreFilter?.id,
       );
       return (record.items ?? [], record.totalRecordCount);

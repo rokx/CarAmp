@@ -49,6 +49,34 @@ class CarAudioCache extends ChangeNotifier {
   final _entries = <String, _Entry>{};
   final _writing = <String, String?>{}; // track ID to album ID
   final _discard = <String>{};
+  // Separate from the files so skips survive cache eviction and early skips
+  // (before an audio file has finished downloading).
+  final _skips = <String, ({BaseItemDto item, int count})>{};
+  Iterable<({BaseItemDto item, int count})> get skips => _skips.values;
+  int skipCount(BaseItemId id) => _skips[id.raw]?.count ?? 0;
+
+  void skipped(BaseItemDto song) {
+    final owner = account;
+    final box = _index;
+    if (owner == null || box == null) return;
+    final count = skipCount(song.id) + 1;
+    final item = BaseItemDto(
+      id: song.id,
+      name: song.name,
+      type: 'Audio',
+      album: song.album,
+      albumId: song.albumId,
+      albumArtist: song.albumArtist ?? song.artists?.join(', '),
+    );
+    _skips[item.id.raw] = (item: item, count: count);
+    unawaited(
+      box
+          .put('skip:$owner:${item.id.raw}', [count, jsonEncode(item.toJson())])
+          .catchError((Object error) => _log.warning('Could not save skip count', error)),
+    );
+    notifyListeners();
+  }
+
   final _marks = <String, BaseItemDto>{};
   Iterable<BaseItemDto> get marks => _marks.values;
   bool marked(BaseItemDto item) => _marks.containsKey(item.id.raw) || _marks.containsKey(item.albumId?.raw);
@@ -130,6 +158,16 @@ class CarAudioCache extends ChangeNotifier {
       final box = await Hive.openBox<dynamic>('CarAmpAudio');
       _folder = folder;
       _enabled = box.get('enabled', defaultValue: true) as bool;
+      final skipPrefix = 'skip:$account:';
+      for (final key in box.keys.whereType<String>().where((k) => k.startsWith(skipPrefix)).toList()) {
+        try {
+          final data = box.get(key) as List<dynamic>;
+          final item = BaseItemDto.fromJson(jsonDecode(data[1] as String) as Map<String, dynamic>);
+          _skips[item.id.raw] = (item: item, count: data[0] as int);
+        } catch (_) {
+          await box.delete(key);
+        }
+      }
       final prefix = 'mark:$account:';
       for (final key in box.keys.whereType<String>().where((k) => k.startsWith(prefix)).toList()) {
         try {
@@ -192,6 +230,7 @@ class CarAudioCache extends ChangeNotifier {
     final old = _entries.values.toList();
     _entries.clear();
     _marks.clear();
+    _skips.clear();
     _favorites.clear();
     _protectedUntil.clear();
     _lastBlocked = null;
@@ -323,7 +362,9 @@ class CarAudioCache extends ChangeNotifier {
             .toList()
           ..sort((a, b) {
             final order = a.plays.compareTo(b.plays);
-            return order == 0 ? a.last.compareTo(b.last) : order;
+            if (order != 0) return order;
+            final skipped = skipCount(b.track.id).compareTo(skipCount(a.track.id));
+            return skipped != 0 ? skipped : a.last.compareTo(b.last);
           });
     // Refresh both song and album flags, including edits made on other clients.
     // Unknown favorite status is protected. Only metadata is requested here.

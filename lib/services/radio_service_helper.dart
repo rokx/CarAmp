@@ -33,6 +33,7 @@ int calculateRadioTracksNeeded() {
   // fetch enough (10 or more) tracks of at least ~2 minutes to fill the entire precache buffer
   final minUpcomingRadioTracks = max(10, FinampSettingsHelper.finampSettings.bufferDuration.inMinutes ~/ 2);
   final queueService = GetIt.instance<QueueService>();
+  if (queueService.hasDrivingPages) return 0;
   final currentQueue = queueService.getQueue();
   if (FinampSettingsHelper.finampSettings.radioEnabled) {
     if (![

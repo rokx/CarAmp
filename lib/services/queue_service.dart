@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'audio_service_helper.dart';
 import 'dart:io';
 import 'dart:math';
 
@@ -39,6 +40,34 @@ import 'package:uuid/uuid.dart';
 
 import '../extensions/localizations.dart';
 import '../models/music_slices.dart';
+
+typedef DrivingPage = Future<List<jellyfin_models.BaseItemDto>> Function(int offset, int limit, List<String> recent);
+
+class _DrivingQueue {
+  _DrivingQueue(this.source, this.fetch, this.offset);
+  final QueueItemSource source;
+  final DrivingPage fetch;
+  final String? owner = carAudioCache.account;
+  int offset;
+  bool loading = false;
+  bool done = false;
+  bool get random => source.id == 'car-shuffle';
+
+  Future<List<jellyfin_models.BaseItemDto>> read(List<String> recent) async {
+    const size = 10;
+    final seen = recent.toSet();
+    // A whole page may belong to a marked album. Retry random draws with
+    // those IDs excluded, but bound the work if the whole library is marked.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final page = await fetch(offset, size, seen.toList());
+      offset += page.length;
+      done = page.length < size;
+      final playable = page.where((item) => (!random || seen.add(item.id.raw)) && !carAudioCache.marked(item)).toList();
+      if (playable.isNotEmpty || done || !random || owner != carAudioCache.account) return playable;
+    }
+    return [];
+  }
+}
 
 bool shouldSaveQueueTick({
   required bool checkpoints,
@@ -188,11 +217,13 @@ class QueueService {
         _saveUpdateCycleCount++;
       }
       // just in case, check if there are radio tracks missing (due to errors, race conditions, etc.)
+      unawaited(_refillDrivingQueue());
       unawaited(maybeAddRadioTracks());
     });
 
     // check if new radio tracks are needed whenever the queue changes in some way
     _queueStream.listen((_) {
+      unawaited(_refillDrivingQueue());
       unawaited(maybeAddRadioTracks());
     });
 
@@ -816,6 +847,96 @@ class QueueService {
   }
 
   // TODO cut more/all usages of this over to startSlicePlayback
+  _DrivingQueue? _driving;
+  int _queueRevision = 0;
+  bool get hasDrivingPages => _driving != null && !_driving!.done;
+
+  Future<void> startDrivingQueue(
+    QueueItemSource source,
+    DrivingPage fetch, {
+    int offset = 0,
+    void Function(List<jellyfin_models.BaseItemDto>)? onStarted,
+  }) async {
+    final revision = ++_queueRevision;
+    final pages = _DrivingQueue(source, fetch, offset);
+    var items = await pages.read([]);
+    while (items.isEmpty && !pages.done && !pages.random && revision == _queueRevision) {
+      items = await pages.read([]);
+    }
+    if (revision != _queueRevision || pages.owner != carAudioCache.account) return;
+    if (items.isEmpty) {
+      GlobalSnackbar.message((_) => 'No playable songs found. Check your library and deletion marks.');
+      return;
+    }
+    // Random pages are already shuffled. Keep native order linear so appending
+    // a batch never reshuffles the three songs shown on the driving screen.
+    await _replaceWholeQueue(itemList: items, source: source, order: FinampPlaybackOrder.linear, driving: pages);
+    if (_driving == pages) onStarted?.call(items);
+  }
+
+  Future<void> _refillDrivingQueue() async {
+    final pages = _driving;
+    if (pages == null ||
+        pages.done ||
+        pages.loading ||
+        _currentTrack == null ||
+        _activeInitialIndex != null ||
+        pages.owner != carAudioCache.account ||
+        (carSettings.waiting && !FinampSettingsHelper.finampSettings.isOffline) ||
+        _order.originalSource != pages.source) {
+      return;
+    }
+    if (_queueNextUp.followedBy(_queue).where((q) => !carAudioCache.marked(q.baseItem)).take(4).length > 3) return;
+    final limit = FinampSettingsHelper.finampSettings.playerQueueLimit ?? DefaultSettings.playerQueueLimit;
+    final room = limit - _audioHandler.audioSources.length;
+    if (room <= 0) {
+      pages.done = true;
+      return;
+    }
+    pages.loading = true;
+    final start = pages.offset;
+    final offline = FinampSettingsHelper.finampSettings.isOffline;
+    bool valid() =>
+        pages == _driving &&
+        pages.owner == carAudioCache.account &&
+        offline == FinampSettingsHelper.finampSettings.isOffline &&
+        _currentTrack != null;
+    try {
+      // Bound the exclusion query so long trips cannot exceed HTTP URL limits.
+      final recent = pages.random
+          ? getQueue().fullQueue.reversed.take(80).map((q) => q.baseItemId.raw).toList()
+          : <String>[];
+      var items = await pages.read(recent);
+      while (items.isEmpty && !pages.done && !pages.random && valid()) {
+        items = await pages.read(recent);
+      }
+      if (!valid()) {
+        pages.offset = start;
+        pages.done = false;
+        return;
+      }
+      final batch = <FinampQueueItem>[];
+      for (final item in items.take(room)) {
+        batch.add(
+          FinampQueueItem(
+            item: await generateMediaItem(item, contextNormalizationGain: pages.source.contextNormalizationGain),
+            source: pages.source,
+            type: QueueItemQueueType.queue,
+          ),
+        );
+      }
+      if (!valid() || batch.isEmpty) return;
+      await _audioHandler.appendFinampQueueItems(batch, stillCurrent: valid);
+      if (valid()) _buildQueueFromNativePlayerQueue();
+    } catch (error) {
+      pages.offset = start;
+      pages.done = false;
+      _queueServiceLogger.warning('Will retry loading the next driving tracks', error);
+    } finally {
+      pages.loading = false;
+    }
+  }
+
   Future<void> startPlayback({
     required List<jellyfin_models.BaseItemDto> items,
     required QueueItemSource source,
@@ -955,6 +1076,7 @@ class QueueService {
   /// Replaces the queue with the given list of items. If startAtIndex is specified, Any items below it
   /// will be ignored. This is used for when the user taps in the middle of an album to start from that point.
   Future<void> _replaceWholeQueue({
+    _DrivingQueue? driving,
     required List<jellyfin_models.BaseItemDto> itemList,
     required QueueItemSource source,
     QueueItemSource? customTrackSource,
@@ -1019,6 +1141,8 @@ class QueueService {
         throw "nextUpLength is longer than available items! ($nextUpLength >= ${itemList.length - initialIndex})";
       }
 
+      _queueRevision++;
+      _driving = null;
       _queueServiceLogger.info("Replacing whole queue with ${itemList.length} items.");
 
       if (!isRestoredQueue) {
@@ -1109,6 +1233,10 @@ class QueueService {
 
       _queueServiceLogger.fine("Order items length: ${_order.items.length}");
 
+      _driving = driving;
+      if (isRestoredQueue && source.id == 'car-shuffle') {
+        _driving = _DrivingQueue(source, GetIt.I<AudioServiceHelper>().drivingShuffle(source), itemList.length);
+      }
       // set playback order to trigger shuffle if necessary (fixes indices being wrong when starting with shuffle enabled)
       // this will run _queueFromConcatenatingAudioSource();
       await setPlaybackOrder(order, shuffleOrder: shuffleOrder);
@@ -1429,6 +1557,8 @@ class QueueService {
 
     archiveSavedQueue();
 
+    _driving = null;
+    _queueRevision++;
     _order.originalSource = slice.source;
 
     await addToQueue(slice);

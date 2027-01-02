@@ -80,9 +80,6 @@ class DownloadsService {
   /// Causes the downloads queue to stop processing new items
   bool get allowDownloads => allowSyncs && !syncBuffer.isRunning;
 
-  /// Marks whether we have encountered an image with a missing blurhash
-  bool serverMissingBlurhash = false;
-
   //
   // Providers
   //
@@ -1668,9 +1665,8 @@ class DownloadsService {
     if (imageId == null) {
       return null;
     }
-    if (item != null && item.blurHash == null) {
-      serverMissingBlurhash = true;
-    }
+    // Cached and partial DTOs may omit hashes even on a fully indexed
+    // server. The image ID remains a valid local lookup key.
     return _getDownloadByID(imageId, DownloadItemType.image);
   }
 
