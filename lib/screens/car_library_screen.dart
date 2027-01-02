@@ -1,3 +1,5 @@
+import 'package:finamp/components/car_mark.dart';
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/components/MusicScreen/sort_and_filter_row.dart';
 import 'package:finamp/components/album_image.dart';
 import 'package:finamp/components/now_playing_bar.dart';
@@ -216,6 +218,8 @@ class _CarLibraryScreenState extends ConsumerState<CarLibraryScreen> {
           error: (_, _) => _retry(() => ref.invalidate(provider)),
           data: (tracks) {
             if (tracks.isEmpty) return _empty();
+            final marked =
+                parent is Album && ref.watch(cacheRevisionProvider.select((cache) => cache.marked(parent.item)));
             void start({int index = 0, bool shuffle = false}) => play(
               (queue) => queue.startPlayback(
                 items: tracks.map((track) => track.item).toList(),
@@ -238,6 +242,15 @@ class _CarLibraryScreenState extends ConsumerState<CarLibraryScreen> {
                     spacing: 10,
                     children: [
                       Expanded(child: _button('Play $scope', Icons.play_arrow_rounded, () => start(), active: true)),
+                      if (parent is Album)
+                        Expanded(
+                          child: _button(
+                            marked ? 'Unmark album' : 'Mark album',
+                            Icons.flag_outlined,
+                            () => changeCarMark(parent.item, !marked),
+                            active: marked,
+                          ),
+                        ),
                       Expanded(child: _button('Shuffle $scope', Icons.shuffle_rounded, () => start(shuffle: true))),
                     ],
                   ),

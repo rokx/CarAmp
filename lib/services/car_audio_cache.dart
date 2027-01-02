@@ -47,7 +47,63 @@ class _Entry {
 class CarAudioCache extends ChangeNotifier {
   static const _channel = MethodChannel('dev.caramp/storage');
   final _entries = <String, _Entry>{};
-  final _writing = <String>{};
+  final _writing = <String, String?>{}; // track ID to album ID
+  final _discard = <String>{};
+  final _marks = <String, BaseItemDto>{};
+  Iterable<BaseItemDto> get marks => _marks.values;
+  bool marked(BaseItemDto item) => _marks.containsKey(item.id.raw) || _marks.containsKey(item.albumId?.raw);
+  Iterable<({BaseItemDto item, int bytes})> get files => _entries.values.map((e) => (item: e.track, bytes: e.bytes));
+
+  Future<void> setMarked(BaseItemDto item, bool value) async {
+    final box = _index;
+    final owner = account;
+    if (box == null || owner == null) throw StateError('Storage unavailable');
+    final id = item.id.raw;
+    final key = 'mark:$owner:$id';
+    if (value) {
+      await box.put(key, jsonEncode(item.toJson()));
+    } else {
+      await box.delete(key);
+    }
+    if (owner != account) return;
+    if (value) {
+      _marks[id] = item;
+    } else {
+      _marks.remove(id);
+    }
+    notifyListeners();
+  }
+
+  /// Keep files that the player is still reading. Return the number left behind.
+  Future<int> clearFiles({Set<String>? ids, String? albumId}) async {
+    bool matches(String id, String? album) => albumId != null ? albumId == album : ids == null || ids.contains(id);
+    for (final writing in _writing.entries) {
+      if (matches(writing.key, writing.value)) _discard.add(writing.key);
+    }
+    final generation = _generation;
+    int kept = 0;
+    for (final entry in _entries.values.toList()) {
+      if (generation != _generation) break;
+      final id = entry.track.id.raw;
+      if (!matches(id, entry.track.albumId?.raw) || _entries[id] != entry) continue;
+      if (_readers.containsKey(id)) {
+        kept++;
+        continue;
+      }
+      try {
+        // Unlink before yielding so a new reader cannot acquire a stale path.
+        if (entry.file.existsSync()) entry.file.deleteSync();
+        _entries.remove(id);
+        await _index!.delete('audio:$id');
+      } catch (_) {
+        kept++;
+      }
+    }
+    _lastBlocked = null;
+    notifyListeners();
+    return kept;
+  }
+
   final _readers = <String, int>{};
   final _favorites = <String, bool>{};
   final _protectedUntil = <String, DateTime>{};
@@ -74,6 +130,15 @@ class CarAudioCache extends ChangeNotifier {
       final box = await Hive.openBox<dynamic>('CarAmpAudio');
       _folder = folder;
       _enabled = box.get('enabled', defaultValue: true) as bool;
+      final prefix = 'mark:$account:';
+      for (final key in box.keys.whereType<String>().where((k) => k.startsWith(prefix)).toList()) {
+        try {
+          final item = BaseItemDto.fromJson(jsonDecode(box.get(key) as String) as Map<String, dynamic>);
+          _marks[item.id.raw] = item;
+        } catch (_) {
+          await box.delete(key);
+        }
+      }
       final keep = <String>{};
       for (final key in box.keys.whereType<String>().where((k) => k.startsWith('audio:')).toList()) {
         final record = box.get(key);
@@ -126,6 +191,7 @@ class CarAudioCache extends ChangeNotifier {
     _generation++;
     final old = _entries.values.toList();
     _entries.clear();
+    _marks.clear();
     _favorites.clear();
     _protectedUntil.clear();
     _lastBlocked = null;
@@ -205,11 +271,16 @@ class CarAudioCache extends ChangeNotifier {
   }
 
   Future<int?> _space() async {
+    final disk = await storage();
+    return disk == null ? null : disk.free - reserveBytes!;
+  }
+
+  Future<({int free, int total})?> storage() async {
     try {
       final stats = await _channel.invokeListMethod<int>('space');
       if (stats == null) return null;
       reserveBytes = max(1000000000, (stats[0] + 9) ~/ 10);
-      return stats[1] - reserveBytes!;
+      return (free: stats[1], total: stats[0]);
     } catch (_) {
       return null;
     }
@@ -283,7 +354,7 @@ class CarAudioCache extends ChangeNotifier {
         if (generation != _generation || !_online || !enabled) return;
         if (id.raw == _current ||
             _readers.containsKey(id.raw) ||
-            _writing.contains(id.raw) ||
+            _writing.containsKey(id.raw) ||
             protected(id) ||
             (e.track.albumId != null && protected(e.track.albumId!))) {
           continue;
@@ -336,9 +407,9 @@ class CarAudioCache extends ChangeNotifier {
           try {
             if (credit < chunk.length) {
               final size = max(_block, chunk.length);
-              if (enabled && await _claim(size)) credit += size;
+              if (!_discard.contains(id) && enabled && await _claim(size)) credit += size;
             }
-            if (!enabled || credit < chunk.length) {
+            if (_discard.contains(id) || !enabled || credit < chunk.length) {
               await writer.close();
               writer = null;
             } else {
@@ -361,9 +432,9 @@ class CarAudioCache extends ChangeNotifier {
       try {
         await writer.close();
         writer = null;
-        if (generation != _generation || !enabled) return;
+        if (_discard.contains(id) || generation != _generation || !enabled) return;
         await partial.rename(target.path);
-        if (generation != _generation) return;
+        if (_discard.contains(id) || generation != _generation) return;
         final entry = _Entry(
           BaseItemDto.fromJson(track.toJson()),
           target,
@@ -373,6 +444,10 @@ class CarAudioCache extends ChangeNotifier {
           DateTime.now().millisecondsSinceEpoch,
         );
         await _save(entry);
+        if (_discard.contains(id)) {
+          await _index!.delete('audio:$id');
+          return;
+        }
         if (generation != _generation) return;
         _entries[id] = entry;
         committed = true;
@@ -384,6 +459,7 @@ class CarAudioCache extends ChangeNotifier {
     } finally {
       _reserved -= credit;
       _writing.remove(id);
+      _discard.remove(id);
       try {
         await writer?.close();
       } catch (_) {}
@@ -444,7 +520,8 @@ class CarStreamSource extends StreamAudioSource {
       final range = response.headers.value('content-range');
       final total = partial ? int.tryParse(range?.split('/').last ?? '') : length;
       final complete = !partial || (start == 0 && length != null && total == length);
-      final store = complete && cache.enabled && (track.canDownload ?? true) && cache._writing.add(id);
+      final store = complete && cache.enabled && (track.canDownload ?? true) && !cache._writing.containsKey(id);
+      if (store) cache._writing[id] = track.albumId?.raw;
       if (track.canDownload == false) cache._warn('Jellyfin does not allow this track to be downloaded.');
       Stream<List<int>> body() async* {
         try {

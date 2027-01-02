@@ -1,3 +1,4 @@
+import 'car_storage_screen.dart';
 import 'dart:io';
 
 import 'package:finamp/screens/car_settings_screen.dart';
@@ -154,6 +155,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           if (Platform.isAndroid) ...[
             const CarUpdateTile(),
+            ListTile(
+              leading: const Icon(Icons.storage_rounded),
+              title: const Text('Storage'),
+              subtitle: const Text('Audio files, playback cache and deletion marks'),
+              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CarStorageScreen())),
+            ),
             ListTile(
               leading: const Icon(Icons.download_done_rounded),
               title: Text(AppLocalizations.of(context)!.downloads),

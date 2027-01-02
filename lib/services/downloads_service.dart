@@ -1418,6 +1418,28 @@ class DownloadsService {
   /// + relatedTo - only return tracks which have relatedTo as their artist, album, or genre.
   /// + viewFilter - only return tracks in the given library.
   /// + genreFiter - only return tracks that have the provided genreID assigned
+  /// Only count completed audio files that still exist on the device.
+  Future<List<({BaseItemDto item, int bytes})>> localAudioFiles() async {
+    final result = <({BaseItemDto item, int bytes})>[];
+    final tracks = await _isar.downloadItems
+        .where()
+        .typeEqualTo(DownloadItemType.track)
+        .filter()
+        .group(
+          (q) =>
+              q.stateEqualTo(DownloadItemState.complete).or().stateEqualTo(DownloadItemState.needsRedownloadComplete),
+        )
+        .findAll();
+    for (final track in tracks) {
+      final file = track.file;
+      final item = track.baseItem;
+      if (file == null || item == null) continue;
+      final stat = await file.stat();
+      if (stat.type == FileSystemEntityType.file) result.add((item: item, bytes: stat.size));
+    }
+    return result;
+  }
+
   Future<List<DownloadStub>> getAllTracks({
     String? nameFilter,
     BaseItemDto? relatedTo,

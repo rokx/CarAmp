@@ -153,6 +153,13 @@ class QueueService {
       if (carSettings.checkpoints && event.playing && _savedQueueState == SavedQueueState.pendingSave) {
         _savedQueueState = SavedQueueState.saving;
       }
+      if (event.playing && carAudioCache.marks.isNotEmpty) {
+        final current = _currentTrack;
+        if (current != null && carAudioCache.marked(current.baseItem)) {
+          await _audioHandler.skipMarked();
+          return;
+        }
+      }
       if (event.playing && event.processingState == AudioProcessingState.ready) carAudioCache.played(_currentTrack);
       if (wasPlaying && !event.playing) _checkpoint();
       wasPlaying = event.playing;
@@ -818,6 +825,19 @@ class QueueService {
     int? startingIndex,
     bool skipRadioCacheInvalidation = false,
   }) async {
+    if (carAudioCache.marks.isNotEmpty) {
+      final before = startingIndex;
+      final filtered = <jellyfin_models.BaseItemDto>[];
+      for (int i = 0; i < items.length; i++) {
+        if (i == before) startingIndex = filtered.length;
+        if (!carAudioCache.marked(items[i])) filtered.add(items[i]);
+      }
+      if (filtered.isEmpty || (startingIndex ?? 0) >= filtered.length) {
+        GlobalSnackbar.message((_) => 'No unmarked songs left. Review marks in Storage.');
+        return;
+      }
+      items = filtered;
+    }
     // _initialQueue = list; // save original PlaybackList for looping/restarting and meta info
 
     order ??= FinampPlaybackOrder.linear;

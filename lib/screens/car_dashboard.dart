@@ -1,3 +1,5 @@
+import 'package:finamp/components/car_mark.dart';
+import 'package:finamp/services/car_audio_cache.dart';
 import 'package:finamp/services/theme_provider.dart' show PlayerScreenTheme;
 import 'package:finamp/services/car_settings.dart';
 import 'package:finamp/components/MusicScreen/offline_mode_switch_list_tile.dart';
@@ -58,7 +60,11 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
   Widget build(BuildContext context) {
     final audio = GetIt.I<MusicPlayerBackgroundTask>();
     final offline = ref.watch(finampSettingsProvider.isOffline);
-    final track = ref.watch(currentTrackProvider).valueOrNull?.item;
+    final current = ref.watch(currentTrackProvider).valueOrNull;
+    final track = current?.item;
+    final marked = ref.watch(
+      cacheRevisionProvider.select((cache) => current != null && cache.marked(current.baseItem)),
+    );
     ref.listen(currentTrackMetadataProvider, (_, _) {});
     final playing = ref.watch(
       mediaStateProvider.select((state) => state.playbackState.playing && state.fadeDirection != FadeDirection.fadeOut),
@@ -90,6 +96,7 @@ class _CarDashboardState extends ConsumerState<CarDashboard> {
             onPrevious: audio.skipToPrevious,
             onToggle: audio.togglePlayback,
             onNext: audio.skipToNext,
+            onMark: current == null || marked ? null : () => changeCarMark(current.baseItem, true),
           ),
         );
       },

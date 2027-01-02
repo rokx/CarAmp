@@ -21,8 +21,10 @@ class CarControls extends StatelessWidget {
     required this.onPrevious,
     required this.onToggle,
     required this.onNext,
+    this.onMark,
   });
 
+  final VoidCallback? onMark;
   final String? title, waitingFor;
   final String subtitle;
   final Widget artwork, progress;
@@ -200,6 +202,7 @@ class CarControls extends StatelessWidget {
                         primary: offline,
                         toggled: offline,
                       ),
+                      _key(colors, scale, 'Mark & skip', Icons.flag_outlined, onMark),
                     ],
                   ),
                 ),

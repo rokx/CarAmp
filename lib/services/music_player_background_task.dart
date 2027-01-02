@@ -900,6 +900,34 @@ class MusicPlayerBackgroundTask extends BaseAudioHandler with SeekHandler, Queue
     }
   }
 
+  bool _skippingMarked = false;
+
+  // Also covers restored queues, radio and native automatic transitions.
+  Future<void> skipMarked() async {
+    if (_skippingMarked || carAudioCache.marks.isEmpty) return;
+    final state = _player.sequenceState;
+    final current = state.currentSource?.tag;
+    if (current is! FinampQueueItem || !carAudioCache.marked(current.baseItem)) return;
+    _skippingMarked = true;
+    try {
+      final order = _player.effectiveIndices;
+      final start = order.indexOf(state.currentIndex!);
+      if (start < 0) return;
+      final end = _player.loopMode == LoopMode.all ? start + order.length : order.length;
+      for (int i = start + 1; i < end; i++) {
+        final index = order[i % order.length];
+        final next = state.sequence[index].tag;
+        if (next is FinampQueueItem && !carAudioCache.marked(next.baseItem)) {
+          await _player.seek(Duration.zero, index: index);
+          return;
+        }
+      }
+      await _player.pause();
+    } finally {
+      _skippingMarked = false;
+    }
+  }
+
   Future<void> skipByOffset(int offset) async {
     _audioServiceBackgroundTaskLogger.fine("skipping by offset: $offset");
 
